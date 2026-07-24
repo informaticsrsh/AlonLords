@@ -1,4 +1,4 @@
-# Empire Lords
+# Alon Lords
 
 Вебверсія фентезі-автобатлера з майбутньою Windows overlay-обгорткою.
 

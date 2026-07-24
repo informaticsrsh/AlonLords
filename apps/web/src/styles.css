@@ -1,11 +1,18 @@
-:root { font-family: Inter, system-ui, sans-serif; color: #f9e9c0; background: #171218; }
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+:root { font-family: Manrope, system-ui, sans-serif; color: #f3ebdd; background: #0b0d14; }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; }
 main { width: min(900px, calc(100% - 32px)); margin: 0 auto; padding: 88px 0; text-align: center; }
 .eyebrow { color: #e6a84a; letter-spacing: .12em; text-transform: uppercase; font-size: .8rem; }
 h1 { font: 700 clamp(3rem, 12vw, 6rem)/.9 Georgia, serif; margin: 0; }
 .lead { max-width: 570px; margin: 28px auto 48px; color: #d2c5b2; }
-.start-menu { display: grid; place-items: center; min-height: 100vh; padding-top: 48px; padding-bottom: 48px; }
+.start-menu { position: relative; display: grid; place-items: center; min-height: 100vh; padding-top: 48px; padding-bottom: 48px; }
+.language-switcher { position: absolute; top: 24px; right: 0; display: inline-flex; gap: 6px; padding: 5px; border: 1px solid rgba(245, 215, 134, .45); border-radius: 999px; background: rgba(11, 13, 20, .74); box-shadow: 0 8px 24px rgba(0, 0, 0, .28); backdrop-filter: blur(8px); }
+.language-switcher button { display: grid; width: 38px; height: 30px; padding: 0; place-items: center; border: 1px solid transparent; border-radius: 999px; background: transparent; }
+.locale-flag { display: block; width: 20px; height: 14px; overflow: hidden; border: 1px solid rgba(243, 235, 221, .68); border-radius: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, .38); }
+.language-switcher button.active { border-color: #f5d786; background: rgba(217, 164, 65, .22); box-shadow: 0 0 12px rgba(217, 164, 65, .22); }.language-switcher button:not(.active):hover { border-color: rgba(243, 235, 221, .45); background: rgba(255,255,255,.1); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 .faction-select { max-width: 1180px; text-align: left; }
 .faction-select > h1, .faction-select > .eyebrow { text-align: center; }
 .faction-layout { display: grid; grid-template-columns: minmax(210px, .8fr) minmax(0, 2.4fr); gap: 18px; margin-top: 28px; }
@@ -281,37 +288,38 @@ body::before {
   background-size: 42px 42px; content: '';
 }
 h1, h2, h3, .recruit-card b, .enemy-choice b, .member-heading strong {
-  font-family: Georgia, 'Times New Roman', serif;
-  text-shadow: 0 2px 0 #37367e, 0 5px 18px rgba(5, 13, 65, .55);
+  font-family: Cinzel, Georgia, 'Times New Roman', serif;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .72);
 }
-.eyebrow { color: #ffe397; font-weight: 800; text-shadow: 0 1px 9px rgba(255, 196, 80, .7); }
+.eyebrow { color: #f5d786; font-weight: 800; text-shadow: 0 1px 9px rgba(217, 164, 65, .28); }
 button { font-weight: 700; }
 .start-menu {
-  width: min(1280px, 100%); min-height: 100vh; padding: 13vh max(32px, 9vw) 80px;
+  width: 100%; min-height: 100vh; margin: 0; padding: 13vh max(32px, calc((100vw - 1280px) / 2 + 9vw)) 80px;
   align-content: center; justify-items: start; text-align: left;
   background:
-    linear-gradient(90deg, rgba(13, 26, 76, .94) 0%, rgba(24, 43, 104, .75) 38%, rgba(30, 38, 102, .08) 68%),
-    linear-gradient(0deg, rgba(10, 22, 73, .42), transparent 45%),
-    url('/art/imperial-citadel-hero.png') center / cover no-repeat;
+    linear-gradient(90deg, rgba(7, 10, 16, .96) 0%, rgba(10, 15, 25, .88) 37%, rgba(9, 14, 23, .38) 66%, rgba(8, 11, 18, .12) 100%),
+    linear-gradient(0deg, rgba(5, 8, 14, .6), transparent 52%),
+    url('/art/imperial-rose-city-hero.png') center / cover no-repeat;
 }
-.start-menu h1 { font-size: clamp(4rem, 10vw, 7.5rem); letter-spacing: -.06em; color: #fff8d7; }
-.start-menu .lead { max-width: 480px; margin: 22px 0 34px; color: #e5ecff; font-size: 1.08rem; line-height: 1.6; text-shadow: 0 2px 8px #13215c; }
+.start-menu h1 { font-size: clamp(3.8rem, 9vw, 7rem); letter-spacing: -.035em; color: #f3ebdd; }
+.start-menu .lead { max-width: 480px; margin: 22px 0 34px; color: #aab2c5; font-size: 1.08rem; line-height: 1.6; text-shadow: 0 2px 8px rgba(0, 0, 0, .65); }
 .menu-panel {
-  width: min(390px, 100%); padding: 14px; border: 1px solid rgba(221, 237, 255, .65);
-  border-radius: 18px; background: linear-gradient(140deg, rgba(57, 69, 149, .74), rgba(24, 23, 79, .84));
-  box-shadow: 0 18px 45px rgba(4, 10, 57, .45), inset 0 1px rgba(255,255,255,.2); backdrop-filter: blur(10px);
+  width: min(390px, 100%); padding: 14px; border: 1px solid rgba(245, 215, 134, .34);
+  border-radius: 12px; background: rgba(21, 25, 39, .88);
+  box-shadow: 0 18px 45px rgba(0, 0, 0, .42), inset 0 1px rgba(255,255,255,.06); backdrop-filter: blur(10px);
 }
 .menu-primary, .battle-button {
-  color: #39215f; border: 1px solid #fff3b0; border-radius: 11px;
-  background: linear-gradient(180deg, #fff7bd, #ffc95e 54%, #e68c41);
-  box-shadow: inset 0 2px rgba(255,255,255,.75), 0 4px 0 #9d4a3a, 0 9px 20px rgba(255, 173, 56, .32);
+  color: #17130b; border: 1px solid #f5d786; border-radius: 8px;
+  background: linear-gradient(180deg, #f5d786, #d9a441);
+  box-shadow: inset 0 1px rgba(255,255,255,.52), 0 8px 18px rgba(217, 164, 65, .18);
 }
-.menu-primary:hover, .battle-button:hover { background: linear-gradient(180deg, #fffbd8, #ffdb7e 54%, #f09a4c); }
+.menu-primary:hover, .battle-button:hover { background: linear-gradient(180deg, #fff0ae, #e5b553); }
 .menu-button, .back-menu {
-  color: #f4f4ff; border-color: rgba(213, 226, 255, .65); border-radius: 11px;
-  background: linear-gradient(150deg, rgba(112, 105, 202, .8), rgba(54, 46, 132, .85));
-  box-shadow: inset 0 1px rgba(255,255,255,.22), 0 5px 15px rgba(8, 12, 66, .25);
+  color: #f3ebdd; border-color: rgba(243, 235, 221, .2); border-radius: 8px;
+  background: #20263a;
+  box-shadow: inset 0 1px rgba(255,255,255,.07), 0 5px 15px rgba(0, 0, 0, .2);
 }
+.menu-button:hover, .back-menu:hover { border-color: rgba(97, 183, 232, .7); background: #29334d; }
 .faction-select, .campaign-page { position: relative; }
 .faction-select::before, .campaign-page::before {
   position: absolute; z-index: -1; inset: -40px -10vw 0; opacity: .22; pointer-events: none;
@@ -651,4 +659,173 @@ button { font-weight: 700; }
   .tactical-rule-fields { display: grid; }
   .tactical-rule-fields label { justify-content: space-between; }
   .tactical-rule-fields select { max-width: 190px; }
+}
+
+/* Command-deck layout: the campaign stays inside one game screen. Long rosters
+   scroll inside the work area instead of making the whole interface scroll. */
+.campaign-steps button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  font: inherit;
+}
+.campaign-steps button:not(:disabled):hover { transform: none; color: #fff0a5; }
+.campaign-steps button:focus-visible { outline-offset: 4px; }
+
+@media (min-width: 701px) and (min-height: 620px) {
+  html:has(.campaign-page), body:has(.campaign-page), #root:has(.campaign-page) { height: 100%; }
+  body:has(.campaign-page) { overflow: hidden; overscroll-behavior: none; }
+  main.campaign-page {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    width: min(1280px, calc(100% - 32px));
+    max-width: none;
+    height: 100dvh;
+    padding: clamp(14px, 2.2vh, 26px) 0;
+    gap: 10px;
+  }
+  .campaign-page::before { inset: -60px -10vw -40px; }
+  .campaign-header { align-items: center; padding: 0 4px; }
+  .campaign-title h1 { font-size: clamp(1.65rem, 3vw, 2.65rem); }
+  .campaign-title .eyebrow { margin: 0 0 4px; font-size: .68rem; }
+  .campaign-title > span { margin-top: 5px; font-size: .74rem; }
+  .campaign-header-actions { gap: 7px; }
+  .lord-profile-button { min-height: 39px; }
+  .campaign-steps { margin: 0; padding: 7px 10px; border: 1px solid rgba(202, 224, 255, .25); border-radius: 11px; background: rgba(10, 19, 78, .34); }
+  .campaign-steps span:not(:last-child)::after { width: clamp(34px, 7vw, 84px); }
+  .campaign-page > .deployment.hub {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    padding: clamp(16px, 2vw, 24px);
+  }
+  .campaign-page .deployment > h2 { margin-bottom: 10px; font-size: clamp(1.3rem, 2.1vw, 1.75rem); }
+  .resource-strip { margin: 0 0 14px; }
+  .resource-strip span { min-height: 50px; padding: 7px 10px; }
+  .resource-strip small { font-size: .62rem; }
+  .resource-strip b { font-size: .92rem; }
+  .campaign-page h3 { margin: 18px 0 5px; font-size: 1.14rem; }
+  .campaign-page h3 + p { margin-bottom: 9px; font-size: .82rem; line-height: 1.35; }
+  .campaign-page .roster { margin: 10px 0; }
+  .campaign-page .roster .recruit-card { min-width: 246px; min-height: 116px; }
+  .army-summary { margin: 10px 0; font-size: .8rem; }
+  .army-actions { margin: 10px 0; }
+  .member-actions { gap: 7px; padding: 10px; }
+  .member-actions button { margin-top: 0; }
+  .compact-deployment { padding: 15px !important; }
+  .deployment-roster { margin: 8px 0; }
+  .campaign-page .cell { min-height: 62px; }
+  .battle-playback { margin-top: 0; }
+  .battle-arena-hud { margin-bottom: 8px; }
+  .battle-action-banner { margin-bottom: 8px; }
+  .battle-portrait { height: 48px; }
+  .formation-cell { min-height: 72px; }
+  .battle-results-screen { margin-top: 0; }
+}
+
+/* One scroll owner at a time: the command surface OR the current dialog.
+   Secondary content expands into that same surface rather than adding a new rail. */
+.battle-log { max-height: none; overflow: visible; }
+.modal-backdrop { overflow: hidden; }
+.modal-dialog { overflow-y: auto; overscroll-behavior: contain; }
+
+/* A broad viewport is a tactical table, not a tall mobile feed. Rotate each
+   3×5 formation into a 5×3 board so both front lines meet at the centre. */
+@media (min-width: 760px) and (min-aspect-ratio: 4 / 3) {
+  .battle-playback { padding: clamp(14px, 1.8vw, 22px) !important; }
+  .battle-arena-hud { grid-template-columns: minmax(0, 1fr) 118px minmax(0, 1fr); margin-bottom: 9px; }
+  .arena-team { padding: 8px 10px; }
+  .battle-playback .playback-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; margin-bottom: 8px; padding: 7px 10px; }
+  .battle-playback .playback-heading div { grid-column: 1; grid-row: 1; }
+  .battle-playback .playback-heading strong { grid-column: 1; grid-row: 2; }
+  .battle-playback .playback-heading em { grid-column: 2; grid-row: 1 / span 2; text-align: right; }
+  .playback-controls { margin: 8px 0; }
+  .battle-action-banner { max-width: 860px; margin-bottom: 9px; }
+  .battlefield {
+    grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr);
+    gap: clamp(12px, 2vw, 28px);
+    align-items: center;
+    max-width: 1160px;
+  }
+  .battlefield::before { top: 50%; right: 5%; left: 5%; }
+  .battlefield-versus { width: 54px; height: 54px; }
+  .formation { min-width: 0; }
+  .formation-heading { margin-bottom: 5px; }
+  .formation.enemy .formation-heading { text-align: right; }
+  .formation-lanes { display: none; }
+  .formation-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(5, minmax(54px, 1fr));
+    gap: 5px;
+  }
+  .formation-cell {
+    grid-column: var(--battle-column);
+    grid-row: var(--battle-row);
+    min-height: 54px;
+  }
+  .battle-portrait { height: 44px; }
+  .formation-cell b { font-size: .54rem; }
+  .initiative-meter { height: 7px; }
+  .battle-playback .action-flash { margin-top: 9px; }
+}
+
+@media (min-width: 1200px) and (min-height: 780px) and (min-aspect-ratio: 4 / 3) {
+  .formation-grid { grid-template-rows: repeat(5, minmax(66px, 1fr)); gap: 6px; }
+  .formation-cell { min-height: 66px; }
+  .battle-portrait { height: 56px; }
+  .formation-cell b { font-size: .6rem; }
+}
+
+/* Responsive guardrails: panels keep a useful reading width instead of
+   stretching with the monitor, while tight viewports may shrink safely. */
+.campaign-page *, .faction-select * { min-width: 0; }
+.resource-strip { max-width: 980px; }
+.deployment-roster { max-width: 920px; }
+.army-actions { max-width: 1040px; }
+.campaign-page .roster .enemy-choice { flex: 0 1 340px; max-width: 360px; }
+.campaign-page .roster .recruit-card { flex: 0 1 285px; }
+.member-heading span, .deployment-member-select small, .enemy-choice small, .enemy-choice span { overflow-wrap: anywhere; }
+
+@media (min-width: 760px) {
+  .resource-strip { grid-template-columns: repeat(5, minmax(112px, 1fr)); }
+  .deployment-roster { grid-template-columns: repeat(auto-fit, minmax(220px, 280px)); }
+  .army-actions { grid-template-columns: repeat(auto-fit, minmax(260px, 340px)); }
+  .campaign-page .roster .enemy-choice { min-height: 132px; }
+}
+
+@media (min-width: 760px) and (min-aspect-ratio: 4 / 3) {
+  .battlefield { max-width: 980px; }
+  .formation-grid { max-width: 390px; }
+  .formation.enemy .formation-grid { margin-left: auto; }
+  .formation.ally .formation-grid { margin-right: auto; }
+}
+
+@media (max-width: 700px) {
+  .campaign-header-actions { width: 100%; }
+  .campaign-header-actions > * { flex: 1 1 auto; }
+  .campaign-header-actions .lord-profile-button { min-width: 0; }
+  .campaign-steps { justify-content: space-between; width: 100%; overflow: hidden; }
+  .campaign-steps span, .campaign-steps button { min-width: 0; font-size: clamp(.66rem, 2.8vw, .78rem); white-space: nowrap; }
+  .campaign-steps span:not(:last-child)::after { width: clamp(8px, 4vw, 20px); }
+  .resource-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .resource-strip span { min-height: 54px; }
+  .campaign-page .roster .recruit-card, .campaign-page .roster .enemy-choice { width: min(100%, 340px); max-width: 100%; }
+  .deployment-roster, .army-actions { grid-template-columns: minmax(0, 1fr); }
+  .member-actions { grid-template-columns: 46px minmax(0, 1fr); }
+  .army-member-portrait { width: 46px; height: 46px; }
+}
+
+@media (max-height: 680px) and (min-width: 701px) {
+  .campaign-header-actions .back-menu { padding: 7px 9px; }
+  .campaign-header-actions .lord-profile-button { min-height: 35px; }
+  .lord-profile-icon { width: 29px; height: 29px; }
+  .campaign-steps { font-size: .76rem; }
+  .resource-strip span { min-height: 44px; }
+  .resource-strip small { font-size: .58rem; }
+  .resource-strip b { font-size: .83rem; }
 }

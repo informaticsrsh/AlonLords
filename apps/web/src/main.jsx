@@ -1,10 +1,17 @@
 /* eslint-disable react/prop-types */
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { choosePath, createDefaultTactics, createGrid, createPaths, createRun, createUnitInstance, empireLords, empireUnits, evolveUnit, finishBattle, generateEnemyArmy, getBattleLordStats, getEmpireLord, getEmpireUnit, getEvolutionRequirements, getLordSkillEffects, getRecruitableUnits, getRunLord, getUnitExperienceCap, getUnitExperienceMultiplier, getUnitUnlockProgress, healUnit, moveUnit, recruitUnit, reviveUnit, simulateBattle, spendLordAttributePoint, updateArmyMember } from '@empire/game-core';
+import { choosePath, createDefaultTactics, createGrid, createPaths as createCorePaths, createRun, createUnitInstance, empireLords, empireUnits, evolveUnit, finishBattle, generateEnemyArmy as generateCoreEnemyArmy, getBattleLordStats, getEmpireLord as getCoreEmpireLord, getEmpireUnit as getCoreEmpireUnit, getEvolutionRequirements, getLordSkillEffects, getRecruitableUnits as getCoreRecruitableUnits, getRunLord as getCoreRunLord, getUnitExperienceCap, getUnitExperienceMultiplier, getUnitUnlockProgress, healUnit, moveUnit, recruitUnit, reviveUnit, simulateBattle, spendLordAttributePoint, updateArmyMember } from '@empire/game-core';
+import { getStoredLocale, localeStorageKey, localizeEnemyArmy, localizeLord, localizePath, localizeUnit, observeLocalizedContent, setActiveLocale, supportedLocales, translate, translateActive } from './i18n';
 import './styles.css';
 
 const runStorageKey = 'empire-lords.run.v1';
+const getEmpireUnit = (unitId) => localizeUnit(getCoreEmpireUnit(unitId));
+const getEmpireLord = (lordId) => localizeLord(getCoreEmpireLord(lordId));
+const getRunLord = (run) => localizeLord(getCoreRunLord(run));
+const getRecruitableUnits = (run) => getCoreRecruitableUnits(run).map(localizeUnit);
+const createPaths = (difficulty, seed) => createCorePaths(difficulty, seed).map(localizePath);
+const generateEnemyArmy = (options) => localizeEnemyArmy(generateCoreEnemyArmy(options), options.pathId);
 const artUrl = (file) => `${import.meta.env.BASE_URL}art/${file}`;
 const lordPortraits = {
   empire_lord_henrik: artUrl('lord-henrik.png'),
@@ -76,14 +83,31 @@ function nextActionTiming(playback, unitId) {
   const progress = Math.max(0, Math.min(100, 100 - remaining * 20));
   return { remaining, progress, label: remaining === 0 ? 'дія зараз' : `до дії: ${remaining}` };
 }
-const factions = [{
-  id: 'empire',
-  name: 'Імперія',
-  emblem: '✥',
-  feature: 'Віра',
-  description: 'Починає кожен бій з 50 Віри. Віра зростає за знищення ворогів та зменшується від втрат союзників.',
-  mechanic: 'Висока Віра прискорює дії армії, низька — сповільнює. Лорди Імперії по-своєму змінюють цю механіку.'
-}];
+const factions = [{ id: 'empire', emblem: '✥' }];
+
+function LocaleFlag({ locale }) {
+  if (locale === 'uk') return <svg className="locale-flag" viewBox="0 0 60 30" aria-hidden="true"><path fill="#005bbb" d="M0 0h60v15H0z" /><path fill="#ffd500" d="M0 15h60v15H0z" /></svg>;
+  return <svg className="locale-flag" viewBox="0 0 60 30" aria-hidden="true">
+    <rect width="60" height="30" fill="#012169" />
+    <path d="M0 0 60 30M60 0 0 30" stroke="#fff" strokeWidth="7" />
+    <path d="M0 0 60 30M60 0 0 30" stroke="#c8102e" strokeWidth="3" />
+    <path d="M30 0v30M0 15h60" stroke="#fff" strokeWidth="10" />
+    <path d="M30 0v30M0 15h60" stroke="#c8102e" strokeWidth="5" />
+  </svg>;
+}
+
+function LanguageSwitcher({ locale, onChange }) {
+  return <div className="language-switcher" role="group" aria-label={translate(locale, 'language.label')}>
+    {supportedLocales.map((option) => <button
+      type="button"
+      className={option === locale ? 'active' : ''}
+      key={option}
+      aria-pressed={option === locale}
+      title={translate(locale, `language.${option}`)}
+      onClick={() => onChange(option)}
+    ><LocaleFlag locale={option} /><span className="sr-only">{translate(locale, `language.${option}`)}</span></button>)}
+  </div>;
+}
 
 function formatStat(value) {
   const numericValue = Number(value);
@@ -207,10 +231,11 @@ function actionTacticSummary(action) {
   return `${effectNames[action.effectKind] ?? action.effectKind} ${target}${action.manaCost ? ` · ${action.manaCost} кристала` : ''}${action.cooldown ? ` · відновлення ${action.cooldown}` : ''}`;
 }
 
-function LordProfileButton({ lord, onClick, label = 'Профіль лорда' }) {
-  return <button className="lord-profile-button" onClick={onClick} aria-label={`Відкрити профіль лорда ${lord.name}`}>
+function LordProfileButton({ lord, onClick, label }) {
+  const profileLabel = label ?? translateActive('lord.profile');
+  return <button className="lord-profile-button" onClick={onClick} aria-label={translateActive('lord.openProfile', { name: lord.name })}>
     <span className="lord-profile-icon"><img src={lordPortraits[lord.id]} alt="" /></span>
-    <span><small>Лорд</small><b>{label}</b></span>
+    <span><small>{translateActive('lord.label')}</small><b>{profileLabel}</b></span>
   </button>;
 }
 
@@ -225,7 +250,7 @@ function getLordUnitAvailability(lord) {
     specialUnits: unitNames([...starterUnitIds].filter((unitId) => !sharedFactionUnitIds.includes(unitId))),
     unlockableUnits: empireUnits
       .filter((unit) => unit.tier === 1 && !starterUnitIds.has(unit.id))
-      .map((unit) => unit.name)
+      .map((unit) => localizeUnit(unit).name)
       .join(', ')
   };
 }
@@ -233,10 +258,10 @@ function getLordUnitAvailability(lord) {
 function LordUnitAvailability({ lord, compact = false }) {
   const availability = getLordUnitAvailability(lord);
   return <section className={`lord-unit-availability ${compact ? 'compact' : ''}`}>
-    <b>Набір юнітів</b>
-    <div><small>Юніти фракції</small><span>{availability.factionUnits}</span></div>
-    <div><small>Особливий стартовий юніт</small><span>{availability.specialUnits}</span></div>
-    <div><small>Відкриття за складні перемоги</small><span>{availability.unlockableUnits}</span></div>
+    <b>{translateActive('lord.unitRoster')}</b>
+    <div><small>{translateActive('lord.factionUnits')}</small><span>{availability.factionUnits}</span></div>
+    <div><small>{translateActive('lord.specialStarter')}</small><span>{availability.specialUnits}</span></div>
+    <div><small>{translateActive('lord.hardUnlocks')}</small><span>{availability.unlockableUnits}</span></div>
   </section>;
 }
 
@@ -261,24 +286,24 @@ function LordDetails({ lord, onClose, onSpendAttributePoint, canSpendAttributePo
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [onClose]);
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <article className="lord-details modal-dialog" role="dialog" aria-modal="true" aria-label={`Профіль лорда ${lord.name}`}>
+    <article className="lord-details modal-dialog" role="dialog" aria-modal="true" aria-label={translateActive('lord.profile')}>
       <header className="lord-details-heading">
-        <div className="lord-details-title"><span className="lord-details-portrait"><img src={lordPortraits[lord.id]} alt="" /></span><div><p className="eyebrow">Профіль лорда</p><h2>{lord.name}</h2><span>{lord.description}</span></div></div>
-        <button className="details-close" onClick={onClose} aria-label="Закрити профіль лорда">×</button>
+        <div className="lord-details-title"><span className="lord-details-portrait"><img src={lordPortraits[lord.id]} alt="" /></span><div><p className="eyebrow">{translateActive('lord.profile')}</p><h2>{lord.name}</h2><span>{lord.description}</span></div></div>
+        <button className="details-close" onClick={onClose} aria-label={translateActive('lord.closeProfile')}>×</button>
       </header>
       <section className="lord-level-card">
-        <div><span>Рівень</span><b>{lord.level ?? 1}</b></div>
-        <div className="lord-experience"><span>Досвід до рівня {Number(lord.level ?? 1) + 1}</span><b>{formatStat(experience)} / {formatStat(experienceToNextLevel)}</b><i><em style={{ width: `${progress}%` }} /></i></div>
-        <div><span>Скілпойнти</span><b>{lord.skillPoints ?? 0}</b><small>+3 за рівень</small></div>
+        <div><span>{translateActive('lord.level')}</span><b>{lord.level ?? 1}</b></div>
+        <div className="lord-experience"><span>{translateActive('lord.experienceToLevel', { level: Number(lord.level ?? 1) + 1 })}</span><b>{formatStat(experience)} / {formatStat(experienceToNextLevel)}</b><i><em style={{ width: `${progress}%` }} /></i></div>
+        <div><span>{translateActive('lord.skillPoints')}</span><b>{lord.skillPoints ?? 0}</b><small>{translateActive('lord.perLevel')}</small></div>
       </section>
       <section className="lord-details-section">
-        <h3>Характеристики</h3>
+        <h3>{translateActive('lord.attributes')}</h3>
         <div className="lord-profile-stats">
           {statItems.map((stat) => <div key={stat.id}><span>{stat.name}</span><b>{formatStat(stat.value)}{stat.suffix ?? ''}</b>{stat.battleValue !== undefined && stat.battleValue !== stat.value && <small>У бою: {formatStat(stat.battleValue)}{stat.suffix ?? ''}</small>}{onSpendAttributePoint && <button className="attribute-upgrade" disabled={!canSpendAttributePoint || (lord.skillPoints ?? 0) < 1} onClick={() => onSpendAttributePoint(stat.id)}>Покращити {stat.increase} · 1 SP</button>}</div>)}
         </div>
       </section>
       <section className="lord-details-section">
-        <h3>Доступні юніти</h3>
+        <h3>{translateActive('lord.availableUnits')}</h3>
         <LordUnitAvailability lord={lord} />
       </section>
       <section className="lord-details-section lord-skill-details">
@@ -515,7 +540,7 @@ function BattleFormation({ title, side, units, activeId, targetId, event, playba
       const isTarget = unit?.id === targetId;
       const info = battleEventInfo(event);
       const timing = unit ? nextActionTiming(playback, unit.id) : null;
-      return <div className={`formation-cell ${logicalRow === 0 ? 'frontline-cell' : ''} ${unit ? 'occupied' : ''} ${isActor ? 'acting' : ''} ${isTarget ? 'targeted' : ''}`} key={`${row}-${column}`}>
+      return <div className={`formation-cell ${logicalRow === 0 ? 'frontline-cell' : ''} ${unit ? 'occupied' : ''} ${isActor ? 'acting' : ''} ${isTarget ? 'targeted' : ''}`} key={`${row}-${column}`} style={{ '--battle-row': column + 1, '--battle-column': side === 'enemy' ? 3 - row : row + 1 }}>
         {unit && <><UnitPortrait unitId={unit.unitId} className="battle-portrait" />
           <div className="unit-effect-icons" aria-label="Активні ефекти">{(unit.effects ?? []).map((effect, index) => <span className={effect.kind} key={`${effect.id}-${index}`} title={`${effect.id}${effect.duration !== null ? ` · ${effect.duration} ход.` : ''}`}>{effectIcon(effect)}<small>{effect.duration !== null ? effect.duration : ''}</small></span>)}</div>
           {isActor && <span className={`battle-cell-badge ${info.kind} ${info.damageType ? `damage-${info.damageType}` : ''}`}>{info.icon} {info.label}</span>}
@@ -632,6 +657,8 @@ function gridFromRun(run) {
 
 function App() {
   const [run, setRun] = useState(loadRun);
+  const [locale, setLocale] = useState(getStoredLocale);
+  setActiveLocale(locale);
   const [grid, setGrid] = useState(() => gridFromRun(run));
   const [selectedMemberId, setSelectedMemberId] = useState(null);
   const [lastBattle, setLastBattle] = useState(null);
@@ -663,10 +690,18 @@ function App() {
   const playbackEvent = battlePlayback?.battle.events[Math.max(0, battlePlayback.index - 1)] ?? null;
   const playbackState = battlePlayback ? getPlaybackState(battlePlayback) : null;
   const selectedTacticsMember = run.army.find((member) => member.instanceId === selectedTacticsMemberId) ?? null;
+  const t = (key, values) => translate(locale, key, values);
 
   useEffect(() => {
     window.localStorage.setItem(runStorageKey, JSON.stringify(run));
   }, [run]);
+
+  useEffect(() => {
+    window.localStorage.setItem(localeStorageKey, locale);
+    document.documentElement.lang = locale;
+  }, [locale]);
+
+  useEffect(() => observeLocalizedContent(document.getElementById('root'), locale), [locale]);
 
   useEffect(() => {
     setGrid(gridFromRun({ army: run.army }));
@@ -799,39 +834,45 @@ function App() {
   };
 
   if (screen === 'menu') return <main className="start-menu">
-    <p className="eyebrow">Imperial command</p>
-    <h1>Empire Lords</h1>
-    <p className="lead">Зберіть армію Імперії, оберіть маршрут і переживіть нескінченний забіг.</p>
+    <LanguageSwitcher locale={locale} onChange={setLocale} />
+    <p className="eyebrow">{t('menu.eyebrow')}</p>
+    <h1>{t('menu.title')}</h1>
+    <p className="lead">{t('menu.lead')}</p>
     <section className="menu-panel">
-      <button className="menu-primary" onClick={() => setScreen('faction')}>Нова гра</button>
-      <button className="menu-button" onClick={() => setScreen('game')}>Продовжити забіг</button>
-      <button className="menu-button" onClick={() => setShowSettings((value) => !value)}>Налаштування</button>
+      <button className="menu-primary" onClick={() => setScreen('faction')}>{t('menu.newGame')}</button>
+      <button className="menu-button" onClick={() => setScreen('game')}>{t('menu.continueRun')}</button>
+      <button className="menu-button" onClick={() => setShowSettings((value) => !value)}>{t('menu.settings')}</button>
       {showSettings && <div className="settings-panel">
-        <p><b>Seed поточного забігу:</b> {run.seed}</p>
+        <p>{t('menu.currentSeed', { seed: run.seed })}</p>
       </div>}
     </section>
   </main>;
 
   if (screen === 'faction') {
     const faction = factions.find((item) => item.id === selectedFactionId) ?? factions[0];
-    const availableLords = empireLords.filter(() => faction.id === 'empire');
+    const factionCopy = {
+      feature: t(`faction.${faction.id}.feature`),
+      description: t(`faction.${faction.id}.description`),
+      mechanic: t(`faction.${faction.id}.mechanic`)
+    };
+    const availableLords = empireLords.filter(() => faction.id === 'empire').map(localizeLord);
     const selectedLord = getEmpireLord(selectedLordId);
     return <main className="faction-select">
-      <button className="back-menu" onClick={() => setScreen('menu')}>← Головне меню</button>
-      <p className="eyebrow">Нова кампанія</p>
-      <h1>Оберіть фракцію та лорда</h1>
+      <button className="back-menu" onClick={() => setScreen('menu')}>{t('faction.backToMenu')}</button>
+      <p className="eyebrow">{t('faction.eyebrow')}</p>
+      <h1>{t('faction.title')}</h1>
       <div className="faction-layout">
-        <aside className="faction-list" aria-label="Список фракцій">
-          {factions.map((item) => <button className={`faction-card ${item.id === faction.id ? 'selected' : ''}`} key={item.id} onClick={() => setSelectedFactionId(item.id)}><i>{item.emblem}</i><span><b>{item.name}</b><small>{item.feature}</small></span></button>)}
-          <div className="faction-feature"><b>{faction.emblem} {faction.feature}</b><p>{faction.description}</p><p>{faction.mechanic}</p></div>
+        <aside className="faction-list" aria-label={t('faction.listLabel')}>
+          {factions.map((item) => <button className={`faction-card ${item.id === faction.id ? 'selected' : ''}`} key={item.id} onClick={() => setSelectedFactionId(item.id)}><i>{item.emblem}</i><span><b>{t(`faction.${item.id}.name`)}</b><small>{t(`faction.${item.id}.feature`)}</small></span></button>)}
+          <div className="faction-feature"><b>{faction.emblem} {factionCopy.feature}</b><p>{factionCopy.description}</p><p>{factionCopy.mechanic}</p></div>
         </aside>
         <section className="lords-gallery">
           <div className="lord-gallery-list">
             {availableLords.map((candidate) => <button className={`lord-gallery-card ${candidate.id === selectedLordId ? 'selected' : ''}`} key={candidate.id} onClick={() => setSelectedLordId(candidate.id)}><span className="mini-portrait"><img src={lordPortraits[candidate.id]} alt="" /></span><span><b>{candidate.name}</b><small>{candidate.description}</small></span></button>)}
           </div>
           <article className="lord-detail">
-            <div className="lord-portrait" aria-label={`Портрет ${selectedLord.name}`}><img src={lordPortraits[selectedLord.id]} alt="" /></div>
-            <div><p className="eyebrow">Лорд Імперії</p><h2>{selectedLord.name}</h2><p>{selectedLord.description}</p><LordUnitAvailability lord={selectedLord} compact /><LordProfileButton lord={selectedLord} onClick={() => setShowLordDetails(true)} label="Деталі лорда" /><button className="menu-primary" onClick={startNewRun}>Обрати лорда й почати</button></div>
+            <div className="lord-portrait" aria-label={t('faction.portrait', { name: selectedLord.name })}><img src={lordPortraits[selectedLord.id]} alt="" /></div>
+            <div><p className="eyebrow">{t('faction.lordOfEmpire')}</p><h2>{selectedLord.name}</h2><p>{selectedLord.description}</p><LordUnitAvailability lord={selectedLord} compact /><LordProfileButton lord={selectedLord} onClick={() => setShowLordDetails(true)} label={t('faction.lordDetails')} /><button className="menu-primary" onClick={startNewRun}>{t('faction.chooseLord')}</button></div>
           </article>
           {showLordDetails && <LordDetails lord={selectedLord} onClose={() => setShowLordDetails(false)} />}
         </section>
@@ -842,22 +883,22 @@ function App() {
   return (
     <main className="campaign-page">
       <header className="campaign-header">
-        <div className="campaign-title"><p className="eyebrow">Кампанія · забіг</p><h1>Воєнна рада</h1><span>Детермінований автобій · Seed {run.seed}</span></div>
-        <div className="campaign-header-actions"><LordProfileButton lord={lord} onClick={() => setShowLordDetails(true)} /><button className="back-menu" onClick={() => setScreen('menu')}>← До головного меню</button></div>
+        <div className="campaign-title"><p className="eyebrow">{t('campaign.eyebrow')}</p><h1>{t('campaign.title')}</h1><span>{t('campaign.subtitle', { seed: run.seed })}</span></div>
+        <div className="campaign-header-actions"><LordProfileButton lord={lord} onClick={() => setShowLordDetails(true)} /><button className="back-menu" onClick={() => setScreen('menu')}>{t('campaign.backToMenu')}</button></div>
       </header>
-      <nav className="campaign-steps" aria-label="Прогрес забігу">
-        <span className={run.phase === 'hub' && hubView === 'hub' ? 'active' : ''}><b>1</b> Армія</span>
-        <span className={hubView === 'opponents' ? 'active' : ''}><b>2</b> Розстановка</span>
-        <span className={run.phase === 'battle' ? 'active' : ''}><b>3</b> Бій</span>
+      <nav className="campaign-steps" aria-label={t('campaign.progressLabel')}>
+        <button type="button" className={run.phase === 'hub' && hubView === 'hub' ? 'active' : ''} onClick={() => run.phase === 'hub' && setHubView('hub')}><b>1</b> {t('campaign.army')}</button>
+        <button type="button" className={hubView === 'opponents' ? 'active' : ''} onClick={() => run.phase === 'hub' && setHubView('opponents')}><b>2</b> {t('campaign.deployment')}</button>
+        <span className={run.phase === 'battle' ? 'active' : ''}><b>3</b> {t('campaign.battle')}</span>
       </nav>
       <section className="deployment hub">
-        <h2>{run.phase === 'hub' ? 'Підготовка до бою' : run.phase === 'battle' ? 'Обраний шлях' : 'Забіг завершено'}</h2>
-        <div className="resource-strip" aria-label="Ресурси забігу">
-          <span><small>Життя</small><b>{run.lives}</b></span>
-          <span><small>Золото</small><b>{run.gold}</b></span>
-          <span><small>Рудники</small><b>{run.mines} <i>+{run.mines}/перемога</i></b></span>
-          <span><small>Лідерство в полі</small><b>{deployedLeadershipUsed}/{leadershipLimit}</b></span>
-          <span><small>Складність</small><b>{run.difficulty}</b></span>
+        <h2>{run.phase === 'hub' ? t('campaign.preparation') : run.phase === 'battle' ? t('campaign.selectedPath') : t('campaign.completed')}</h2>
+        <div className="resource-strip" aria-label={t('campaign.resourcesLabel')}>
+          <span><small>{t('campaign.lives')}</small><b>{run.lives}</b></span>
+          <span><small>{t('campaign.gold')}</small><b>{run.gold}</b></span>
+          <span><small>{t('campaign.mines')}</small><b>{run.mines} <i>+{run.mines}/{t('campaign.perVictory')}</i></b></span>
+          <span><small>{t('campaign.leadership')}</small><b>{deployedLeadershipUsed}/{leadershipLimit}</b></span>
+          <span><small>{t('campaign.difficulty')}</small><b>{run.difficulty}</b></span>
         </div>
         {run.phase === 'hub' && <>
           {hubView === 'hub' && <>
