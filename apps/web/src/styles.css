@@ -347,6 +347,7 @@ button { font-weight: 700; }
 .mini-portrait img, .lord-portrait img { width: 100%; height: 100%; object-fit: cover; }
 .mini-portrait img { transform: scale(1.18); }
 .lord-portrait img { transform: scale(1.04); }
+.lord-portrait-sprite { display: block; width: 100%; height: 100%; background-repeat: no-repeat; background-size: 300% 100%; }
 
 /* Faction selection needs a composed game-screen hierarchy, not a splash title. */
 .faction-select { padding-top: 48px; padding-bottom: 56px; }
@@ -498,6 +499,7 @@ button { font-weight: 700; }
 .formation.enemy .formation-cell.occupied { border-color: rgba(255, 200, 227, .7); background: linear-gradient(145deg, rgba(212, 94, 164, .35), rgba(78, 37, 125, .57)); }
 .formation .frontline-cell { border-color: #ffe574 !important; background: linear-gradient(145deg, rgba(171, 116, 50, .52), rgba(122, 65, 104, .63)) !important; box-shadow: inset 0 0 0 1px rgba(255, 237, 154, .48), 0 0 16px rgba(255, 208, 91, .38); }.formation.enemy .frontline-cell { background: linear-gradient(215deg, rgba(194, 91, 117, .57), rgba(124, 59, 109, .68)) !important; }
 .battle-portrait { width: 100%; height: 62px; border: 0; border-radius: 6px; background-size: 400% 200%; box-shadow: none; opacity: .95; }
+.corpse-marker { display: grid; place-items: center; height: 100%; color: #c9a5cf; font-size: 1.65rem; opacity: .82; text-shadow: 0 0 10px #8e4b9d; }
 .formation-cell b { position: relative; z-index: 1; overflow: hidden; color: #fffdf3; font-size: .58rem; line-height: 1; text-align: center; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 3px #0a1557; }
 .formation-cell i { position: relative; z-index: 1; height: 6px; border: 1px solid rgba(255,255,255,.25); background: rgba(18, 10, 45, .72); }
 .formation-cell i span { background: linear-gradient(90deg, #ff6e94, #ffca8b); box-shadow: 0 0 8px #ff6688; }
@@ -648,6 +650,8 @@ button { font-weight: 700; }
 .tactics-modal-footer .tactics-reset { color: #eef4ff; border: 1px solid rgba(207, 222, 255, .5); border-radius: 7px; background: rgba(33, 37, 116, .82); }
 .member-actions .open-tactics { margin: 0; color: #31265d; border-color: #ffe680; background: linear-gradient(135deg, #ffe984, #f6ba58); }
 .member-actions .open-unit-details { margin: 0; color: #eef6ff; border-color: rgba(166, 215, 255, .68); background: rgba(38, 74, 164, .82); }
+.member-actions .discard-body { margin: 0; color: #fff0db; border-color: rgba(219, 108, 84, .82); background: linear-gradient(135deg, #7b2d2e, #4a2029); }
+.member-actions .discard-body:hover { border-color: #ffbb83; background: linear-gradient(135deg, #9a3c31, #642531); }
 @media (max-width: 600px) {
   .modal-backdrop { padding: 10px; align-items: start; }
   .modal-dialog { max-height: calc(100vh - 20px); }

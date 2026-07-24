@@ -1,4 +1,4 @@
-import { getLordSkillEffects } from './lords.js';
+import { getActionResolveMultiplier, getLordSkillEffects } from './lords.js';
 
 export function evaluateFormula(formula, lord) {
   return (formula.base + formula.multiplier * (lord[formula.lordStat] ?? 0)) * (formula.resultMultiplier ?? 1);
@@ -78,11 +78,14 @@ function effectPercent(unit, key) {
 
 function resistanceFor(target, damageType) {
   const rawBase = target.resistances?.[damageType] ?? target.resistance ?? 0;
-  const base = (rawBase > 1 ? rawBase / 100 : rawBase) + (target.auraResistanceBonus ?? 0) + (target.positionResistanceBonus ?? 0);
+  // Content stores resistance in percentage points (including negative
+  // vulnerabilities); callers may still use decimal modifiers internally.
+  const normalizedBase = Math.abs(rawBase) > 1 ? rawBase / 100 : rawBase;
+  const base = normalizedBase + (target.auraResistanceBonus ?? 0) + (target.positionResistanceBonus ?? 0);
   const reduction = (target.effects ?? [])
     .filter((effect) => effect.resistanceReduction)
     .reduce((total, effect) => total + effect.resistanceReduction, 0);
-  return Math.max(0, Math.min(0.95, base - reduction));
+  return Math.max(-1, Math.min(1, base - reduction));
 }
 
 export function calculateDamage(action, amount, attacker, target, rng = Math.random) {
@@ -91,7 +94,10 @@ export function calculateDamage(action, amount, attacker, target, rng = Math.ran
   const critical = rng() < Math.min(1, (attacker?.critChance ?? 0) + (action.critChanceBonus ?? 0));
   const raceBonus = action.bonusVsRaceType?.[target.raceType] ?? 1;
   const penetration = Math.max(0, Math.min(1, (action.ignoreResistancePct ?? 0) + (action.armorPenetrationPct ?? 0)));
-  const resistance = resistanceFor(target, action.type) * (1 - penetration);
+  const baseResistance = resistanceFor(target, action.type);
+  // Penetration can reduce resistance, but a documented 100% immunity stays
+  // immune instead of becoming a vulnerability.
+  const resistance = baseResistance >= 1 ? 1 : baseResistance * (1 - penetration);
   const damage = amount * (attacker?.auraAttackMultiplier ?? 1) * raceBonus * (critical ? (action.critMultiplier ?? 2) : 1) * (1 - resistance) * (1 - (target.damageReductionPct ?? 0));
   return { amount: damage, critical, resistance, evaded: false };
 }
@@ -134,7 +140,7 @@ export function findGuardian(target, allies) {
 
 export function selectTargets(candidates, rule, rng = Math.random, attacker = null, rangeType = 'ranged') {
   if (rule.selection === 'self') return attacker ? [attacker] : [];
-  if (rule.selection === 'corpse_of_dead_ally') return candidates.filter((unit) => unit.hp <= 0).slice(0, typeof rule.count === 'number' ? rule.count : 1);
+  if (rule.selection === 'corpse_of_dead_ally') return candidates.filter((unit) => unit.hp <= 0 && !unit.corpseConsumed).slice(0, typeof rule.count === 'number' ? rule.count : 1);
   const count = typeof rule.count === 'number' ? rule.count : candidates.length;
   const living = getAccessibleTargets(candidates, attacker, rangeType);
 
@@ -238,10 +244,16 @@ export function applyActionEffect(action, lord, candidates, rng, attacker, guard
     critChanceBonus: (action.critChanceBonus ?? 0) + attackerBonuses.critChanceBonus,
     ignoreResistancePct: (action.ignoreResistancePct ?? 0) + attackerBonuses.ignoreResistancePct
   };
-  const resolution = resolveAction(adjustedAction, lord, candidates, rng, attacker);
+  const baseResolution = resolveAction(adjustedAction, lord, candidates, rng, attacker);
+  const actionResolveMultiplier = getActionResolveMultiplier(attacker?.lord, attacker, action);
+  const resolution = { ...baseResolution, amount: baseResolution.amount * actionResolveMultiplier };
   const changes = resolution.targets.map((target) => {
     const hpBefore = target.hp;
     const effectsBefore = target.effects ?? [];
+    const healingMaxHpPct = action.healingMaxHpPct ?? (action.id === 'consume_ingredient_heal' ? 0.4 : 0);
+    const resolvedAmount = action.effectKind === 'heal' && healingMaxHpPct
+      ? target.maxHp * healingMaxHpPct
+      : resolution.amount;
     const guardian = action.effectKind === 'damage' ? findGuardian(target, guardians) : null;
     const redirectPct = guardian ? Number(guardian.passives.find((passive) => passive.id === 'guardian').effect.match(/([0-9.]+)/)?.[1] ?? 0) : 0;
     const loneDuel = attacker?.passives?.find((passive) => passive.id === 'lone_duel');
@@ -254,7 +266,7 @@ export function applyActionEffect(action, lord, candidates, rng, attacker, guard
     const actionMultiplier = (action.bonusIfTargetNonFrontline && targetIsNonFrontline ? action.bonusIfTargetNonFrontline : 1)
       * (action.bonusVsActionHasManaCost && targetHasManaAction ? action.bonusVsActionHasManaCost : 1);
     const damage = action.effectKind === 'damage'
-      ? calculateDamage(adjustedAction, resolution.amount * attackerBonuses.formulaMultiplier * (1 + loneDuelBonus) * actionMultiplier, attacker, targetWithPositionBonuses, rng)
+      ? calculateDamage(adjustedAction, resolution.amount * (attacker?.actionDamageMultiplier ?? 1) * attackerBonuses.formulaMultiplier * (1 + loneDuelBonus) * actionMultiplier, attacker, targetWithPositionBonuses, rng)
       : null;
     const finalDamage = damage?.amount ?? 0;
     const redirectedDamage = finalDamage * redirectPct;
@@ -270,9 +282,9 @@ export function applyActionEffect(action, lord, candidates, rng, attacker, guard
     const hpAfter = action.effectKind === 'damage'
       ? Math.max(0, hpBefore - finalDamage - mercyDamage + redirectedDamage)
       : isRevive && !blockedRevive
-        ? Math.min(target.maxHp, resolution.amount)
+        ? Math.min(target.maxHp, resolvedAmount)
       : action.effectKind === 'heal'
-        ? Math.min(target.maxHp, hpBefore + resolution.amount)
+        ? Math.min(target.maxHp, hpBefore + resolvedAmount)
         : hpBefore;
     const rawStatus = action.onHitDebuff ?? action.onHitControl ?? action.dot ?? (action.burnDot ? { id: 'burn', ticks: action.burnDot.ticks } : null);
     const status = rawStatus?.id || rawStatus?.ticks || rawStatus?.duration
@@ -287,7 +299,7 @@ export function applyActionEffect(action, lord, candidates, rng, attacker, guard
       ? {
         id: status?.id ?? action.id,
         kind: action.effectKind === 'damage' ? (status?.id === 'stun' || status?.id === 'paralyze' ? 'control' : 'debuff') : action.effectKind,
-        amount: resolution.amount,
+        amount: resolvedAmount,
         duration: action.duration ?? status?.duration ?? status?.ticks ?? Number(String(action.effect ?? '').match(/на\s*([0-9]+)\s*ход/i)?.[1] ?? null),
         damagePerTurn: action.effectKind === 'damage' && status ? Math.max(1, Math.floor(resolution.amount * 0.2)) : 0,
         reflectPct: action.reflectPct ?? 0,
@@ -332,7 +344,7 @@ export function applyActionEffect(action, lord, candidates, rng, attacker, guard
     }
     if (damage?.critical && action.executeOnCritBelowHpPct && target.hp / target.maxHp <= action.executeOnCritBelowHpPct) target.hp = 0;
     if (mercyActive && target.hp / target.maxHp < arthurEffects.executeThreshold) target.hp = 0;
-    return { targetId: target.id, hpBefore, hpAfter: target.hp, effect, guardianId: guardian?.id ?? null, redirectedDamage, damage: finalDamage, mercyDamage, critical: damage?.critical ?? false, evaded: damage?.evaded ?? false, reflectedDamage, counterDamage: counter?.amount ?? 0, counterHealing, healedAttacker, manaBurn, revived: isRevive && !blockedRevive, repositioned: action.effectKind === 'reposition' || action.onHitEffect?.effectKind === 'reposition' };
+    return { targetId: target.id, hpBefore, hpAfter: target.hp, effect, value: action.effectKind === 'damage' ? finalDamage : resolvedAmount, guardianId: guardian?.id ?? null, redirectedDamage, damage: finalDamage, mercyDamage, critical: damage?.critical ?? false, evaded: damage?.evaded ?? false, reflectedDamage, counterDamage: counter?.amount ?? 0, counterHealing, healedAttacker, manaBurn, revived: isRevive && !blockedRevive, repositioned: action.effectKind === 'reposition' || action.onHitEffect?.effectKind === 'reposition' };
   });
 
   return { ...resolution, changes };
@@ -341,17 +353,24 @@ export function applyActionEffect(action, lord, candidates, rng, attacker, guard
 export function isActionUsable(action, unit, resource = unit) {
   const cooldown = unit.cooldowns?.[action.id] ?? 0;
   const uses = unit.actionUses?.[action.id] ?? 0;
-  return cooldown <= 0 && (action.usesPerBattle === undefined || uses < action.usesPerBattle) && (resource.mana ?? Infinity) >= (action.manaCost ?? 0);
+  const usesPerBattle = action.usesPerBattle ?? (action.cooldown === 'once_per_battle' ? 1 : undefined);
+  return cooldown <= 0
+    && (usesPerBattle === undefined || uses < usesPerBattle)
+    && (resource.mana ?? Infinity) >= (action.manaCost ?? 0)
+    && (resource.necromancyIngredients ?? Infinity) >= (action.ingredientCost ?? 0);
 }
 
-function hasMeaningfulTarget(action, unit, allies, enemies) {
+function hasMeaningfulTarget(action, unit, allies, enemies, resource = unit) {
   const rule = action.targetRule ?? {};
   const effectId = actionEffectId(action);
   if (rule.selection === 'self' || rule.side === 'self') {
     return !effectId || !(unit.effects ?? []).some((effect) => effect.id === effectId);
   }
   const candidates = rule.side === 'ally' ? allies : enemies;
-  if (rule.selection === 'corpse_of_dead_ally') return candidates.some((target) => target.hp <= 0 && !(target.effects ?? []).some((effect) => effect.id === 'no_resurrection'));
+  if (rule.selection === 'corpse_of_dead_ally') {
+    return candidates.some((target) => target.hp <= 0 && !target.corpseConsumed && !(target.effects ?? []).some((effect) => effect.id === 'no_resurrection'))
+      || ((resource.necromancyIngredients ?? 0) >= (action.ingredientAltCast?.cost ?? Infinity));
+  }
   const targets = getAccessibleTargets(candidates, unit, action.rangeType);
   if (action.effectKind === 'heal') return targets.some((target) => target.hp > 0 && target.hp < target.maxHp);
   if (effectId && ['buff', 'debuff', 'control'].includes(action.effectKind)) return targets.some((target) => !(target.effects ?? []).some((effect) => effect.id === effectId));
@@ -405,6 +424,15 @@ function meetsTacticalRule(action, tactics, allies, enemies, resource, unit) {
   const crystalValue = Math.max(0, Number(rule.crystalValue ?? action.manaCost ?? 0));
   if (rule.crystal === 'at_least' && crystal < crystalValue) return false;
   if (rule.crystal === 'at_most' && crystal > crystalValue) return false;
+  if (action.ingredientCost) {
+    if (rule.ingredient === 'disabled') return false;
+    const reserve = Math.max(0, Number(rule.ingredientReserve ?? 0));
+    if ((resource?.necromancyIngredients ?? 0) < action.ingredientCost + reserve) return false;
+    if (action.effectKind === 'heal' && rule.ingredient === 'auto') {
+      const threshold = Math.max(1, Math.min(100, Number(rule.ingredientHealthThreshold ?? 35))) / 100;
+      if (unit.hp / unit.maxHp > threshold) return false;
+    }
+  }
   return true;
 }
 
@@ -416,8 +444,9 @@ export function selectAutomaticAction(unit, allies = [], enemies = [], resource 
   if (Array.isArray(configuredPriorities)) {
     for (const actionId of configuredPriorities) {
       const action = actions.find((candidate) => candidate.id === actionId);
-      if (action && meetsTacticalRule(action, unit.tactics, allies, enemies, resource, unit) && hasMeaningfulTarget(action, unit, allies, enemies)) return action;
+      if (action && meetsTacticalRule(action, unit.tactics, allies, enemies, resource, unit) && hasMeaningfulTarget(action, unit, allies, enemies, resource)) return action;
     }
+    return null;
   }
   // Compatibility with saves created before skills received their own order.
   if (typeof configuredPriorities === 'string') {
@@ -425,7 +454,7 @@ export function selectAutomaticAction(unit, allies = [], enemies = [], resource 
     if (preferred) return preferred;
   }
   const revive = actions.find((action) => action.targetRule.selection === 'corpse_of_dead_ally');
-  if (revive && allies.some((ally) => ally.hp <= 0 && !(ally.effects ?? []).some((effect) => effect.id === 'no_resurrection'))) return revive;
+  if (revive && hasMeaningfulTarget(revive, unit, allies, enemies, resource)) return revive;
   const heal = actions.find((action) => action.effectKind === 'heal');
   if (heal && allies.some((ally) => ally.hp > 0 && ally.hp < ally.maxHp)) return heal;
 
@@ -450,20 +479,25 @@ export function beginTurn(unit) {
 }
 
 export function spendActionResources(unit, action) {
+  const usesPerBattle = action.usesPerBattle ?? (action.cooldown === 'once_per_battle' ? 1 : undefined);
   return {
     ...unit,
     ...(unit.mana === undefined ? {} : { mana: unit.mana - (action.manaCost ?? 0) }),
     cooldowns: typeof action.cooldown === 'number'
       ? { ...(unit.cooldowns ?? {}), [action.id]: action.cooldown }
       : unit.cooldowns ?? {},
-    actionUses: action.usesPerBattle === undefined
+    actionUses: usesPerBattle === undefined
       ? unit.actionUses ?? {}
       : { ...(unit.actionUses ?? {}), [action.id]: (unit.actionUses?.[action.id] ?? 0) + 1 }
   };
 }
 
 export function spendCrystalResources(crystal, action) {
-  return { ...crystal, mana: Math.max(0, crystal.mana - (action.manaCost ?? 0)) };
+  return {
+    ...crystal,
+    mana: Math.max(0, crystal.mana - (action.manaCost ?? 0)),
+    ...(crystal.necromancyIngredients === undefined ? {} : { necromancyIngredients: Math.max(0, crystal.necromancyIngredients - (action.ingredientCost ?? 0)) })
+  };
 }
 
 export function regenerateCrystal(crystal) {

@@ -1,13 +1,13 @@
 /* eslint-disable react/prop-types */
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { choosePath, createDefaultTactics, createGrid, createPaths as createCorePaths, createRun, createUnitInstance, empireLords, empireUnits, evolveUnit, finishBattle, generateEnemyArmy as generateCoreEnemyArmy, getBattleLordStats, getEmpireLord as getCoreEmpireLord, getEmpireUnit as getCoreEmpireUnit, getEvolutionRequirements, getLordSkillEffects, getRecruitableUnits as getCoreRecruitableUnits, getRunLord as getCoreRunLord, getUnitExperienceCap, getUnitExperienceMultiplier, getUnitUnlockProgress, healUnit, moveUnit, recruitUnit, reviveUnit, simulateBattle, spendLordAttributePoint, updateArmyMember } from '@empire/game-core';
+import { choosePath, createDefaultTactics, createGrid, createPaths as createCorePaths, createRun, createUnitInstance, discardDeadUnit, evolveUnit, finishBattle, generateEnemyArmy as generateCoreEnemyArmy, getBattleLordStats, getEvolutionRequirements, getLord as getCoreLord, getLordSkillEffects, getRecruitableUnits as getCoreRecruitableUnits, getRunLord as getCoreRunLord, getUnit as getCoreUnit, getUnitExperienceCap, getUnitExperienceMultiplier, getUnitUnlockProgress, healUnit, lords as allLords, moveUnit, recruitUnit, reviveUnit, simulateBattle, spendLordAttributePoint, units as allUnits, updateArmyMember } from '@empire/game-core';
 import { getStoredLocale, localeStorageKey, localizeEnemyArmy, localizeLord, localizePath, localizeUnit, observeLocalizedContent, setActiveLocale, supportedLocales, translate, translateActive } from './i18n';
 import './styles.css';
 
 const runStorageKey = 'empire-lords.run.v1';
-const getEmpireUnit = (unitId) => localizeUnit(getCoreEmpireUnit(unitId));
-const getEmpireLord = (lordId) => localizeLord(getCoreEmpireLord(lordId));
+const getEmpireUnit = (unitId) => localizeUnit(getCoreUnit(unitId));
+const getEmpireLord = (lordId) => localizeLord(getCoreLord(lordId));
 const getRunLord = (run) => localizeLord(getCoreRunLord(run));
 const getRecruitableUnits = (run) => getCoreRecruitableUnits(run).map(localizeUnit);
 const createPaths = (difficulty, seed) => createCorePaths(difficulty, seed).map(localizePath);
@@ -15,7 +15,15 @@ const generateEnemyArmy = (options) => localizeEnemyArmy(generateCoreEnemyArmy(o
 const artUrl = (file) => `${import.meta.env.BASE_URL}art/${file}`;
 const lordPortraits = {
   empire_lord_henrik: artUrl('lord-henrik.png'),
-  empire_lord_arthur: artUrl('lord-arthur.png')
+  empire_lord_arthur: artUrl('lord-arthur.png'),
+  necro_lord_korvin: artUrl('necropolis-lord-portraits.png'),
+  necro_lord_avern: artUrl('necropolis-lord-portraits.png'),
+  hybrid_lord_vaylar: artUrl('necropolis-lord-portraits.png')
+};
+const lordPortraitPositions = {
+  necro_lord_korvin: '0% 50%',
+  necro_lord_avern: '50% 50%',
+  hybrid_lord_vaylar: '100% 50%'
 };
 const unitPortraitPositions = {
   empire_archer_t1: '0% 0%', empire_infantry_t1: '33.333% 0%', empire_priest_t1: '66.667% 0%', empire_silent_t1: '100% 0%',
@@ -25,9 +33,21 @@ const unitLinePortraitPositions = {
   archer: '0% 0%', infantry: '33.333% 0%', priest: '66.667% 0%', silent: '100% 0%',
   truth: '0% 100%', inquisition: '33.333% 100%', knight: '66.667% 100%'
 };
+const necropolisUnitPortraitPositions = {
+  zombie: '0% 0%', skeleton: '33.333% 0%', vampire: '66.667% 0%', cultist: '100% 0%',
+  plaguedoc: '0% 100%', garrison: '33.333% 100%', cursed: '66.667% 100%', gravedigger: '100% 100%'
+};
+
+function LordPortrait({ lordId, alt = '' }) {
+  const position = lordPortraitPositions[lordId];
+  if (!position) return <img src={lordPortraits[lordId]} alt={alt} />;
+  return <span className="lord-portrait-sprite" role="img" aria-label={alt} style={{ backgroundImage: `url(${lordPortraits[lordId]})`, backgroundPosition: position }} />;
+}
 
 function getUnitPortraitPosition(unitId) {
   if (unitPortraitPositions[unitId]) return unitPortraitPositions[unitId];
+  const necropolisLine = unitId.match(/^necro_([^_]+)_t\d+(?:_|$)/)?.[1];
+  if (necropolisLine) return necropolisUnitPortraitPositions[necropolisLine] ?? '100% 100%';
   const line = unitId.match(/^empire_(.+?)_t\d+(?:_|$)/)?.[1];
   return unitLinePortraitPositions[line] ?? '100% 100%';
 }
@@ -38,7 +58,8 @@ function getUnitTier(unitId) {
 
 function UnitPortrait({ unitId, className = '' }) {
   const tier = getUnitTier(unitId);
-  return <span className={`unit-portrait tier-${tier} ${className}`} aria-hidden="true" data-tier={tier > 1 ? `T${tier}` : undefined} style={{ backgroundImage: `url(${artUrl('imperial-unit-portraits.png')})`, backgroundPosition: getUnitPortraitPosition(unitId) }} />;
+  const portraitSheet = unitId.startsWith('necro_') ? 'necropolis-unit-portraits.png' : 'imperial-unit-portraits.png';
+  return <span className={`unit-portrait tier-${tier} ${className}`} aria-hidden="true" data-tier={tier > 1 ? `T${tier}` : undefined} style={{ backgroundImage: `url(${artUrl(portraitSheet)})`, backgroundPosition: getUnitPortraitPosition(unitId) }} />;
 }
 
 function battleEventInfo(event) {
@@ -83,7 +104,7 @@ function nextActionTiming(playback, unitId) {
   const progress = Math.max(0, Math.min(100, 100 - remaining * 20));
   return { remaining, progress, label: remaining === 0 ? 'дія зараз' : `до дії: ${remaining}` };
 }
-const factions = [{ id: 'empire', emblem: '✥' }];
+const factions = [{ id: 'empire', emblem: '✥' }, { id: 'necropolis', emblem: '☠' }];
 
 function LocaleFlag({ locale }) {
   if (locale === 'uk') return <svg className="locale-flag" viewBox="0 0 60 30" aria-hidden="true"><path fill="#005bbb" d="M0 0h60v15H0z" /><path fill="#ffd500" d="M0 15h60v15H0z" /></svg>;
@@ -142,6 +163,7 @@ const lordStatNames = {
 };
 const roleNames = { melee: 'Ближній бій', ranged: 'Дальній бій', caster: 'Заклинач' };
 const effectNames = { damage: 'Шкода', heal: 'Зцілення', buff: 'Посилення', debuff: 'Послаблення', control: 'Контроль' };
+const usesNecromancyIngredients = (unit) => unit?.faction === 'necropolis' && ['zombie', 'skeleton'].includes(unit.line);
 
 function getFormulaBreakdown(formula, lord) {
   if (!formula) return null;
@@ -206,7 +228,10 @@ function defaultActionRule(action) {
     enemyHealthThreshold: 65,
     effectState: conditionKind === 'effect' ? 'missing' : 'any',
     crystal: action.manaCost ? 'at_least' : 'enough',
-    crystalValue: action.manaCost ?? 0
+    crystalValue: action.manaCost ?? 0,
+    ingredient: action.ingredientCost ? 'auto' : 'enough',
+    ingredientReserve: 0,
+    ingredientHealthThreshold: 35
   };
 }
 
@@ -234,22 +259,22 @@ function actionTacticSummary(action) {
 function LordProfileButton({ lord, onClick, label }) {
   const profileLabel = label ?? translateActive('lord.profile');
   return <button className="lord-profile-button" onClick={onClick} aria-label={translateActive('lord.openProfile', { name: lord.name })}>
-    <span className="lord-profile-icon"><img src={lordPortraits[lord.id]} alt="" /></span>
+    <span className="lord-profile-icon"><LordPortrait lordId={lord.id} /></span>
     <span><small>{translateActive('lord.label')}</small><b>{profileLabel}</b></span>
   </button>;
 }
 
 function getLordUnitAvailability(lord) {
   const starterUnitIds = new Set(lord.starterUnitIds ?? []);
-  const sharedFactionUnitIds = empireLords
+  const sharedFactionUnitIds = allLords.filter((candidate) => candidate.primaryFaction === lord.primaryFaction)
     .map((candidate) => candidate.starterUnitIds ?? [])
     .reduce((shared, unitIds) => shared.filter((unitId) => unitIds.includes(unitId)));
   const unitNames = (unitIds) => unitIds.map((unitId) => getEmpireUnit(unitId)?.name).filter(Boolean).join(', ');
   return {
     factionUnits: unitNames(sharedFactionUnitIds),
     specialUnits: unitNames([...starterUnitIds].filter((unitId) => !sharedFactionUnitIds.includes(unitId))),
-    unlockableUnits: empireUnits
-      .filter((unit) => unit.tier === 1 && !starterUnitIds.has(unit.id))
+    unlockableUnits: allUnits
+      .filter((unit) => unit.tier === 1 && unit.faction === lord.primaryFaction && !starterUnitIds.has(unit.id))
       .map((unit) => localizeUnit(unit).name)
       .join(', ')
   };
@@ -265,13 +290,57 @@ function LordUnitAvailability({ lord, compact = false }) {
   </section>;
 }
 
+function LordSkillContent({ lord, skill }) {
+  if (lord.id === 'empire_lord_arthur') return <>
+    <p>Здоровий союзник завдає додаткової шкоди пораненому ворогу. Якщо після цього удару ціль майже переможена — вона буде страчена.</p>
+    <div className="skill-calculations">
+      <div><b>Умова</b><span>HP союзника &gt; {formatStat(skill.healthyAllyThreshold * 100)}% і HP ворога &lt; {formatStat(skill.woundedTargetThreshold * 100)}%</span><small>90% − 2% × рівень; 18% + 1,6% × рівень</small></div>
+      <div><b>Додаткова шкода</b><span>Шкода удару × {formatStat(skill.mercyDamageMultiplier * 100)}%</span><small>15% + 2% × рівень</small></div>
+      <div><b>Страта</b><span>Після удару HP ворога &lt; {formatStat(skill.executeThreshold * 100)}%</span><small>6% + 0,7% × рівень</small></div>
+    </div>
+  </>;
+  if (lord.id === 'necro_lord_korvin') return <>
+    <p>Підсилює тільки Гнилий полк — усіх юнітів із ID <code>necro_zombie</code>. Інші лінії Некрополя цього бонусу не отримують.</p>
+    <div className="skill-calculations">
+      <div><b>Здоров’я полку</b><span>HP +{formatStat((skill.hpFormulaMultiplier - 1) * 100)}%</span><small>1% на 1 рівні → 10% на 20 рівні</small></div>
+      <div><b>Шкода дій</b><span>Шкода +{formatStat((skill.actionDamageMultiplier - 1) * 100)}%</span><small>Працює для атак і здібностей Гнилого полку</small></div>
+      <div><b>Фізичний опір</b><span>+{formatStat(skill.physicalResistanceBonus)}</span><small>+10 на 1 рівні → +30 на 20 рівні</small></div>
+    </div>
+  </>;
+  if (lord.id === 'necro_lord_avern') return <>
+    <p>Збільшує результат кожної завершеної дії юніта Некрополя, якщо вона витратила інгредієнт некромантії. Витрата ресурсу не зменшується.</p>
+    <div className="skill-calculations">
+      <div><b>Ефективність інгредієнтів</b><span>Результат дії × {formatStat(skill.ingredientEffectMultiplier)}</span><small>+10% на 1 рівні → +50% на 20 рівні</small></div>
+      <div><b>На що діє</b><span>Лікування, шкода й відновлення кристала</span><small>Лише дії Некрополя з ingredientCost &gt; 0</small></div>
+      <div><b>Виключення</b><span>Альтернативний призов не масштабується</span><small>Він створює призов за 1 інгредієнт, а не посилює числовий ефект</small></div>
+    </div>
+  </>;
+  if (lord.id === 'hybrid_lord_vaylar') return <>
+    <p>Постійна гібридна навичка: найм і базові фракційні правила відкриті для Імперії та Некрополя в одній армії.</p>
+    <div className="skill-calculations">
+      <div><b>Найм</b><span>Імперія + Некрополь</span><small>Первинна фракція: Імперія; вторинна: Некрополь</small></div>
+      <div><b>Базові бонуси</b><span>Обидві фракції активні одночасно</span><small>Віра діє на юнітів Імперії, а нежить Некрополя повертається з 50% HP</small></div>
+      <div><b>Масштабування</b><span>Не залежить від рівня лорда</span><small>Пакт працює від початку походу</small></div>
+    </div>
+  </>;
+  return <>
+    <p>Змінює Віру під час бою: за знищеного ворога вона зростає швидше, а за смерть союзника — втрачається менше.</p>
+    <div className="skill-calculations">
+      <div><b>Віра за перемогу</b><span>10 × {formatStat(skill.faithGainMultiplier)} = {formatStat(10 * skill.faithGainMultiplier)}</span><small>Множник: 1,3 + 0,03 × рівень, максимум 2</small></div>
+      <div><b>Втрата Віри</b><span>10 × {formatStat(skill.faithLossMultiplier)} = {formatStat(10 * skill.faithLossMultiplier)}</span><small>Множник: 1 − 0,02 × рівень, мінімум 0,5</small></div>
+      <div><b>Присутність у бою</b><span>{formatStat(Math.min(0.7 + 0.015 * ((lord.level ?? 1) - 1), 0.9) * 100)}% базових бойових параметрів</span><small>70% + 1,5% × (рівень − 1), максимум 90%</small></div>
+      <div><b>Віра понад 80</b><span>Швидкість ×{formatStat(skill.highFaithSpeedMultiplier)} · опір +{formatStat(skill.highFaithResistanceBonus * 100)}% · крит +{formatStat(skill.highFaithCritBonus * 100)}%</span><small>Бонуси зростають разом із рівнем лорда</small></div>
+      <div><b>Віра нижче 20</b><span>Швидкість ×{formatStat(skill.lowFaithSpeedMultiplier)}</span><small>0,8 + 0,01 × рівень, максимум ×1</small></div>
+    </div>
+  </>;
+}
+
 function LordDetails({ lord, onClose, onSpendAttributePoint, canSpendAttributePoint = false }) {
   const battleLord = getBattleLordStats(lord);
   const skill = getLordSkillEffects(lord);
   const experience = lord.experience ?? 0;
   const experienceToNextLevel = lord.experienceToNextLevel ?? 100;
   const progress = experienceToNextLevel ? Math.min(100, experience / experienceToNextLevel * 100) : 100;
-  const isArthur = lord.id === 'empire_lord_arthur';
   const statItems = [
     { id: 'leadership', name: 'Лідерство', value: lord.leadership, increase: '+1' },
     { id: 'tactics', name: 'Тактика', value: lord.tactics, increase: '+1' },
@@ -288,7 +357,7 @@ function LordDetails({ lord, onClose, onSpendAttributePoint, canSpendAttributePo
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <article className="lord-details modal-dialog" role="dialog" aria-modal="true" aria-label={translateActive('lord.profile')}>
       <header className="lord-details-heading">
-        <div className="lord-details-title"><span className="lord-details-portrait"><img src={lordPortraits[lord.id]} alt="" /></span><div><p className="eyebrow">{translateActive('lord.profile')}</p><h2>{lord.name}</h2><span>{lord.description}</span></div></div>
+        <div className="lord-details-title"><span className="lord-details-portrait"><LordPortrait lordId={lord.id} /></span><div><p className="eyebrow">{translateActive('lord.profile')}</p><h2>{lord.name}</h2><span>{lord.description}</span></div></div>
         <button className="details-close" onClick={onClose} aria-label={translateActive('lord.closeProfile')}>×</button>
       </header>
       <section className="lord-level-card">
@@ -307,24 +376,8 @@ function LordDetails({ lord, onClose, onSpendAttributePoint, canSpendAttributePo
         <LordUnitAvailability lord={lord} />
       </section>
       <section className="lord-details-section lord-skill-details">
-        <div className="lord-skill-heading"><div><p className="eyebrow">Унікальна навичка · залежить від рівня {skill.level}</p><h3>{isArthur ? 'Удар милосердя' : 'Посилена Віра'}</h3></div><span>Рівень {skill.level}</span></div>
-        {isArthur ? <>
-          <p>Здоровий союзник завдає додаткової шкоди пораненому ворогу. Якщо після цього удару ціль майже переможена — вона буде страчена.</p>
-          <div className="skill-calculations">
-            <div><b>Умова</b><span>HP союзника &gt; {formatStat(skill.healthyAllyThreshold * 100)}% і HP ворога &lt; {formatStat(skill.woundedTargetThreshold * 100)}%</span><small>90% − 2% × рівень; 18% + 1,6% × рівень</small></div>
-            <div><b>Додаткова шкода</b><span>Шкода удару × {formatStat(skill.mercyDamageMultiplier * 100)}%</span><small>15% + 2% × рівень</small></div>
-            <div><b>Страта</b><span>Після удару HP ворога &lt; {formatStat(skill.executeThreshold * 100)}%</span><small>6% + 0,7% × рівень</small></div>
-          </div>
-        </> : <>
-          <p>Змінює Віру під час бою: за знищеного ворога вона зростає швидше, а за смерть союзника — втрачається менше.</p>
-          <div className="skill-calculations">
-            <div><b>Віра за перемогу</b><span>10 × {formatStat(skill.faithGainMultiplier)} = {formatStat(10 * skill.faithGainMultiplier)}</span><small>Множник: 1,3 + 0,03 × рівень, максимум 2</small></div>
-            <div><b>Втрата Віри</b><span>10 × {formatStat(skill.faithLossMultiplier)} = {formatStat(10 * skill.faithLossMultiplier)}</span><small>Множник: 1 − 0,02 × рівень, мінімум 0,5</small></div>
-            <div><b>Присутність у бою</b><span>{formatStat(Math.min(0.7 + 0.015 * ((lord.level ?? 1) - 1), 0.9) * 100)}% базових бойових параметрів</span><small>70% + 1,5% × (рівень − 1), максимум 90%</small></div>
-            <div><b>Віра понад 80</b><span>Швидкість ×{formatStat(skill.highFaithSpeedMultiplier)} · опір +{formatStat(skill.highFaithResistanceBonus * 100)}% · крит +{formatStat(skill.highFaithCritBonus * 100)}%</span><small>Бонуси зростають разом із рівнем лорда</small></div>
-            <div><b>Віра нижче 20</b><span>Швидкість ×{formatStat(skill.lowFaithSpeedMultiplier)}</span><small>0,8 + 0,01 × рівень, максимум ×1</small></div>
-          </div>
-        </>}
+        <div className="lord-skill-heading"><div><p className="eyebrow">Унікальна навичка · {lord.signatureSkill?.scalesWithLevel === false ? 'постійна' : `залежить від рівня ${skill.level}`}</p><h3>{lord.signatureSkill?.name ?? 'Унікальна навичка'}</h3></div><span>{lord.signatureSkill?.scalesWithLevel === false ? 'Постійно' : `Рівень ${skill.level}`}</span></div>
+        <LordSkillContent lord={lord} skill={skill} />
         {onSpendAttributePoint && <small className="skill-spend-note">Скілпойнти покращують базові характеристики. Унікальна навичка зростає тільки з рівнем лорда.</small>}
       </section>
     </article>
@@ -444,7 +497,7 @@ function UnitDetails({ unit: initialUnit, lord, member: sourceMember, onClose })
             <span>{effectNames[action.effectKind] ?? action.effectKind} · {action.rangeType === 'melee' ? 'ближня' : 'дальня'} дія · {actionTargetDescription(action)}</span>
             {breakdown && <strong>{effectNames[action.effectKind] ?? 'Ефект'}: {formatStat(breakdown.result)}</strong>}
             {breakdown && <small className="formula">Розрахунок: {breakdown.calculation}</small>}
-            <small>{action.manaCost ? `Вартість: ${action.manaCost} сили кристала` : 'Без витрат сили кристала'}{action.cooldown ? ` · Відновлення: ${action.cooldown} ходи` : ''}</small>
+            <small>{action.manaCost ? `Вартість: ${action.manaCost} сили кристала` : 'Без витрат сили кристала'}{action.ingredientCost ? ` · ${action.ingredientCost} інгредієнт${action.ingredientCost > 1 ? 'и' : ''}` : ''}{action.maxActiveSummons ? ` · ліміт призовів: ${action.maxActiveSummons}` : ''}{action.cooldown ? ` · Відновлення: ${action.cooldown} ходи` : ''}</small>
           </div>;
         })}
       </div>
@@ -490,6 +543,7 @@ function TacticsModal({ member, unit, onClose, onChange }) {
                   {conditionKind === 'effect' && <label>Ефект навички на цілі<select value={rule.effectState} onChange={(event) => updateActionRule(action, { effectState: event.target.value })}><option value="missing">Накладати, якщо ефекту ще немає</option><option value="any">Не враховувати</option></select></label>}
                   <label>Заряд кристалу<select value={rule.crystal} onChange={(event) => updateActionRule(action, { crystal: event.target.value })}><option value="enough">Достатньо для навички</option><option value="at_least">Не нижче</option><option value="at_most">Не вище</option></select></label>
                   {rule.crystal !== 'enough' && <label>Поріг заряду<input type="number" min="0" value={rule.crystalValue} onChange={(event) => updateActionRule(action, { crystalValue: Math.max(0, Number(event.target.value) || 0) })} /></label>}
+                  {action.ingredientCost && <><label>Інгредієнти<select value={rule.ingredient} onChange={(event) => updateActionRule(action, { ingredient: event.target.value })}><option value="auto">Автоматично</option><option value="disabled">Не витрачати</option></select></label><label>Резерв<input type="number" min="0" value={rule.ingredientReserve} onChange={(event) => updateActionRule(action, { ingredientReserve: Math.max(0, Number(event.target.value) || 0) })} /></label>{action.effectKind === 'heal' && rule.ingredient === 'auto' && <label>HP для авто<input type="number" min="1" max="100" value={rule.ingredientHealthThreshold} onChange={(event) => updateActionRule(action, { ingredientHealthThreshold: Math.max(1, Math.min(100, Number(event.target.value) || 1)) })} /><span>%</span></label>}</>}
                 </div>
               </div>
               <div className="priority-move"><button aria-label={`Підняти ${action.name}`} disabled={index === 0} onClick={() => updateTactics({ actionPriority: movePriorityItem(skillPriorities, actionId, -1) })}>↑</button><button aria-label={`Опустити ${action.name}`} disabled={index === skillPriorities.length - 1} onClick={() => updateTactics({ actionPriority: movePriorityItem(skillPriorities, actionId, 1) })}>↓</button></div>
@@ -507,6 +561,9 @@ function TacticsModal({ member, unit, onClose, onChange }) {
 function describeBattleEvent(event) {
   if (event.type === 'death') return `${event.unitId} вибуває з бою`;
   if (event.type === 'control_skip') return `${event.unitId} пропускає хід через контроль`;
+  if (event.type === 'summon') return `${event.attackerId} викликає ${event.summon?.name ?? 'істоту'}${event.usedIngredientAltCast ? ' за інгредієнт' : ''} (${event.actionId})`;
+  if (event.type === 'faith') return `Віра змінюється до ${Math.round(event.value)}`;
+  if (event.type === 'lordResourceRestore') return `${event.attackerId} відновлює ${Math.round(event.amount)} кристала (${event.actionId})`;
   if (event.type === 'reflect') return `${event.attackerId} відбиває ${Math.round(event.amount)} шкоди в ${event.targetId}`;
   if (event.type === 'counter') return `${event.attackerId} контратакує ${event.targetId} на ${Math.round(event.amount)} шкоди`;
   const prefix = event.type === 'attack' ? 'базова атака' : event.actionId;
@@ -522,6 +579,7 @@ function BattleUnitCard({ unit, activeId, targetId }) {
     <div className="stat-line"><span>HP {Math.round(unit.hp)}/{Math.round(unit.maxHp)}</span><i className="hp-bar"><b style={{ width: `${hpPercent}%` }} /></i></div>
     <div className="stat-line"><span>Mana {Math.round(unit.mana ?? 0)}/{Math.round(unit.manaMax ?? 0)}</span><i className="mana-bar"><b style={{ width: `${manaPercent}%` }} /></i></div>
     <div className="battle-tags">
+      {unit.sourceInstanceId && <span>призвав: {unit.sourceInstanceId}</span>}
       {cooldowns.map(([id, turns]) => <span key={id}>CD {id}: {turns}</span>)}
       {(unit.effects ?? []).map((effect, index) => <span className={effect.kind} key={`${effect.id}-${index}`}>{effect.id}{effect.duration !== null ? ` (${effect.duration})` : ''}</span>)}
       {!cooldowns.length && !(unit.effects ?? []).length && <span>без ефектів</span>}
@@ -529,12 +587,13 @@ function BattleUnitCard({ unit, activeId, targetId }) {
   </article>;
 }
 
-function BattleFormation({ title, side, units, activeId, targetId, event, playback }) {
+function BattleFormation({ title, side, units, corpseMarkers = [], activeId, targetId, event, playback }) {
   const unitAt = (row, column) => units.find((unit) => unit.position?.row === row && unit.position?.column === column);
   return <section className={`formation ${side}`}><header className="formation-heading"><h4>{title}</h4><span>{units.filter((unit) => unit.hp > 0).length}/{units.length}</span></header><div className="formation-lanes"><b>{side === 'enemy' ? 'ФРОНТ ↓' : 'ФРОНТ ↑'}</b><span>{side === 'enemy' ? 'Тил ↑' : 'Тил ↓'}</span></div><div className="formation-grid">
     {Array.from({ length: 3 }, (_, row) => Array.from({ length: 5 }, (_, column) => {
       const logicalRow = side === 'enemy' ? 2 - row : row;
       const unit = unitAt(logicalRow, column);
+      const corpseMarker = corpseMarkers.find((marker) => marker.position.row === logicalRow && marker.position.column === column);
       const hpPercent = unit?.maxHp ? Math.max(0, Math.min(100, unit.hp / unit.maxHp * 100)) : 0;
       const isActor = unit?.id === activeId;
       const isTarget = unit?.id === targetId;
@@ -548,6 +607,7 @@ function BattleFormation({ title, side, units, activeId, targetId, event, playba
           <b>{unit.name}</b><i><span style={{ width: `${hpPercent}%` }} /></i><small>{Math.round(unit.hp)}/{Math.round(unit.maxHp)}</small>
           <div className={`initiative-meter ${timing.remaining === 0 ? 'ready' : ''}`} title={`Наступна дія: ${timing.label}`}><span style={{ width: `${timing.progress}%` }} /><small>{timing.label}</small></div>
         </>}
+        {!unit && corpseMarker && <span className="corpse-marker" title="Мітка трупа">☠</span>}
       </div>;
     }))}
   </div></section>;
@@ -565,10 +625,15 @@ function BattleActionBanner({ event, units }) {
 }
 
 function getPlaybackState(playback) {
-  const units = [...playback.initialAllies, ...playback.initialEnemies].map((unit) => ({ ...unit, effects: (unit.effects ?? []).map((effect) => ({ ...effect })) }));
+  const units = [
+    ...playback.initialAllies.map((unit) => ({ ...unit, battleSide: 'ally', effects: (unit.effects ?? []).map((effect) => ({ ...effect })) })),
+    ...playback.initialEnemies.map((unit) => ({ ...unit, battleSide: 'enemy', effects: (unit.effects ?? []).map((effect) => ({ ...effect })) }))
+  ];
   const byId = new Map(units.map((unit) => [unit.id, unit]));
   let faith = 50;
+  const corpseMarkers = [];
   for (const event of playback.battle.events.slice(0, playback.index)) {
+    if (event.type === 'summon' && event.summon) byId.set(event.summonId, { ...event.summon, battleSide: event.side, effects: [] });
     if (event.targetId && typeof event.hpAfter === 'number') {
       const target = byId.get(event.targetId);
       if (target) target.hp = event.hpAfter;
@@ -593,9 +658,10 @@ function getPlaybackState(playback) {
       const target = byId.get(event.unitId);
       if (target) target.hp = 0;
     }
+    if (event.corpseMarker) corpseMarkers.push(event.corpseMarker);
     if (event.type === 'faith') faith = event.value;
   }
-  return { units: byId, faith };
+  return { units: byId, faith, corpseMarkers };
 }
 
 function formationSeed(run, path) {
@@ -628,7 +694,7 @@ function loadRun() {
       const unit = getEmpireUnit(member.unitId);
       return unit ? { ...member, tactics: normalizeTactics(unit, member.tactics) } : member;
     });
-    const lordId = empireLords.some((lord) => lord.id === normalized.lordId) ? normalized.lordId : 'empire_lord_henrik';
+    const lordId = allLords.some((lord) => lord.id === normalized.lordId) ? normalized.lordId : 'empire_lord_henrik';
     const defaults = createRun({ lordId });
     return {
       ...defaults,
@@ -756,7 +822,7 @@ function App() {
     const enemyArmy = generateEnemyArmy({ pathId: battleRun.selectedPath.id, difficulty: battleRun.difficulty, seed: formationSeed(battleRun, battleRun.selectedPath) });
     const enemyLord = { vitality: 0, battlePower: 0, crystalVolume: enemyArmy.crystal.manaMax, crystalRegenSpeed: enemyArmy.crystal.manaRegen };
     const enemiesInBattle = enemyArmy.units.map((member) => ({ ...createUnitInstance(getEmpireUnit(member.unitId), enemyLord), id: member.id, unitId: member.unitId, position: member.position, lord: enemyLord }));
-    const battle = simulateBattle({ allies: alliesInBattle, enemies: enemiesInBattle, lord: battleLordProfile, enemyCrystal: enemyArmy.crystal, seed: battleRun.seed + battleRun.difficulty });
+    const battle = simulateBattle({ allies: alliesInBattle, enemies: enemiesInBattle, lord: battleLordProfile, enemyCrystal: enemyArmy.crystal, necromancyIngredients: battleRun.necromancyIngredients, seed: battleRun.seed + battleRun.difficulty });
     const victory = battle.winner === 'ally';
     const battleExperienceReward = battle.enemies
       .filter((unit) => unit.hp === 0)
@@ -804,7 +870,7 @@ function App() {
       if (!battlePlayback.isReplay) {
         setLastBattle(battlePlayback.report);
         setLastReplay({ battle: battlePlayback.battle, initialAllies: battlePlayback.initialAllies, initialEnemies: battlePlayback.initialEnemies, report: battlePlayback.report });
-        setRun((current) => finishBattle(current, { victory: battlePlayback.victory, army: battlePlayback.updatedArmy, battleExperienceReward: battlePlayback.report.battleExperienceReward, participatedInstanceIds: battlePlayback.initialAllies.map((unit) => unit.id) }));
+        setRun((current) => finishBattle(current, { victory: battlePlayback.victory, army: battlePlayback.updatedArmy, battleExperienceReward: battlePlayback.report.battleExperienceReward, participatedInstanceIds: battlePlayback.initialAllies.map((unit) => unit.id), necromancyIngredients: battlePlayback.battle.allyCrystal.necromancyIngredients, defeatedEnemyCount: battlePlayback.battle.enemies.filter((unit) => unit.hp === 0).length, maxHpByInstance: Object.fromEntries(battlePlayback.battle.allies.map((unit) => [unit.id, unit.maxHp])) }));
         setHubView('results');
       }
       setBattlePlayback(null);
@@ -855,7 +921,7 @@ function App() {
       description: t(`faction.${faction.id}.description`),
       mechanic: t(`faction.${faction.id}.mechanic`)
     };
-    const availableLords = empireLords.filter(() => faction.id === 'empire').map(localizeLord);
+    const availableLords = allLords.filter((candidate) => candidate.primaryFaction === faction.id).map(localizeLord);
     const selectedLord = getEmpireLord(selectedLordId);
     return <main className="faction-select">
       <button className="back-menu" onClick={() => setScreen('menu')}>{t('faction.backToMenu')}</button>
@@ -863,16 +929,16 @@ function App() {
       <h1>{t('faction.title')}</h1>
       <div className="faction-layout">
         <aside className="faction-list" aria-label={t('faction.listLabel')}>
-          {factions.map((item) => <button className={`faction-card ${item.id === faction.id ? 'selected' : ''}`} key={item.id} onClick={() => setSelectedFactionId(item.id)}><i>{item.emblem}</i><span><b>{t(`faction.${item.id}.name`)}</b><small>{t(`faction.${item.id}.feature`)}</small></span></button>)}
+          {factions.map((item) => <button className={`faction-card ${item.id === faction.id ? 'selected' : ''}`} key={item.id} onClick={() => { setSelectedFactionId(item.id); setSelectedLordId(allLords.find((candidate) => candidate.primaryFaction === item.id)?.id ?? 'empire_lord_henrik'); }}><i>{item.emblem}</i><span><b>{t(`faction.${item.id}.name`)}</b><small>{t(`faction.${item.id}.feature`)}</small></span></button>)}
           <div className="faction-feature"><b>{faction.emblem} {factionCopy.feature}</b><p>{factionCopy.description}</p><p>{factionCopy.mechanic}</p></div>
         </aside>
         <section className="lords-gallery">
           <div className="lord-gallery-list">
-            {availableLords.map((candidate) => <button className={`lord-gallery-card ${candidate.id === selectedLordId ? 'selected' : ''}`} key={candidate.id} onClick={() => setSelectedLordId(candidate.id)}><span className="mini-portrait"><img src={lordPortraits[candidate.id]} alt="" /></span><span><b>{candidate.name}</b><small>{candidate.description}</small></span></button>)}
+            {availableLords.map((candidate) => <button className={`lord-gallery-card ${candidate.id === selectedLordId ? 'selected' : ''}`} key={candidate.id} onClick={() => setSelectedLordId(candidate.id)}><span className="mini-portrait"><LordPortrait lordId={candidate.id} /></span><span><b>{candidate.name}</b><small>{candidate.description}</small></span></button>)}
           </div>
           <article className="lord-detail">
-            <div className="lord-portrait" aria-label={t('faction.portrait', { name: selectedLord.name })}><img src={lordPortraits[selectedLord.id]} alt="" /></div>
-            <div><p className="eyebrow">{t('faction.lordOfEmpire')}</p><h2>{selectedLord.name}</h2><p>{selectedLord.description}</p><LordUnitAvailability lord={selectedLord} compact /><LordProfileButton lord={selectedLord} onClick={() => setShowLordDetails(true)} label={t('faction.lordDetails')} /><button className="menu-primary" onClick={startNewRun}>{t('faction.chooseLord')}</button></div>
+            <div className="lord-portrait" aria-label={t('faction.portrait', { name: selectedLord.name })}><LordPortrait lordId={selectedLord.id} /></div>
+            <div><p className="eyebrow">{t('faction.lordOfFaction')}</p><h2>{selectedLord.name}</h2><p>{selectedLord.description}</p><LordUnitAvailability lord={selectedLord} compact /><LordProfileButton lord={selectedLord} onClick={() => setShowLordDetails(true)} label={t('faction.lordDetails')} /><button className="menu-primary" onClick={startNewRun}>{t('faction.chooseLord')}</button></div>
           </article>
           {showLordDetails && <LordDetails lord={selectedLord} onClose={() => setShowLordDetails(false)} />}
         </section>
@@ -896,6 +962,7 @@ function App() {
         <div className="resource-strip" aria-label={t('campaign.resourcesLabel')}>
           <span><small>{t('campaign.lives')}</small><b>{run.lives}</b></span>
           <span><small>{t('campaign.gold')}</small><b>{run.gold}</b></span>
+          {(lord.primaryFaction === 'necropolis' || lord.secondaryFactions?.includes('necropolis')) && <span><small>{t('campaign.ingredients')}</small><b>{run.necromancyIngredients}</b></span>}
           <span><small>{t('campaign.mines')}</small><b>{run.mines} <i>+{run.mines}/{t('campaign.perVictory')}</i></b></span>
           <span><small>{t('campaign.leadership')}</small><b>{deployedLeadershipUsed}/{leadershipLimit}</b></span>
           <span><small>{t('campaign.difficulty')}</small><b>{run.difficulty}</b></span>
@@ -914,15 +981,16 @@ function App() {
               const instance = createUnitInstance(unit, battleLord);
               const mainAction = unit.combat.actions.find((action) => action.effectKind === 'damage') ?? unit.combat.actions[0];
               const mainActionValue = getActionValue(mainAction, battleLord);
-               const canRecruit = run.gold >= unit.combat.leadershipCost;
-               const unavailableReason = 'Бракує золота';
+               const ingredientRecruitment = usesNecromancyIngredients(unit);
+               const canRecruit = ingredientRecruitment ? run.necromancyIngredients >= unit.combat.leadershipCost : run.gold >= unit.combat.leadershipCost;
+               const unavailableReason = ingredientRecruitment ? 'Бракує інгредієнтів некромантії' : 'Бракує золота';
               return <article className="recruit-card" key={unit.id}>
                 <UnitPortrait unitId={unit.id} className="recruit-portrait" />
                 <div className="recruit-card-copy">
                   <b>{unit.name}</b>
                   <span>{roleNames[unit.role] ?? unit.role}</span>
                   <div className="recruit-stats"><span>HP <strong>{formatStat(instance.maxHp)}</strong></span>{mainActionValue !== null && <span>{effectNames[mainAction.effectKind] ?? 'Ефект'} <strong>{formatStat(mainActionValue)}</strong></span>}<span>Швидкість <strong>{unit.combat.attackSpeed}</strong></span></div>
-                  <small>{unit.combat.leadershipCost} золота · {unit.combat.leadershipCost} лідерства</small>
+                  <small>{unit.combat.leadershipCost} {ingredientRecruitment ? 'інгредієнтів' : 'золота'} · {unit.combat.leadershipCost} лідерства</small>
                 </div>
                 <div className="recruit-card-actions">
                   <button className="recruit-details-button" onClick={() => setSelectedRecruitUnitId(unit.id)}>Деталі</button>
@@ -939,18 +1007,22 @@ function App() {
               const evolutionRequirements = getEvolutionRequirements(unit);
               const experienceCap = getUnitExperienceCap(unit);
               const experienceMultiplier = getUnitExperienceMultiplier(unit);
-              const canEvolve = evolutionRequirements && member.exp >= evolutionRequirements.experience && run.gold >= evolutionRequirements.gold;
+              const ingredientEvolution = usesNecromancyIngredients(unit);
+              const canHarvestBody = lord.primaryFaction === 'necropolis' || lord.secondaryFactions?.includes('necropolis');
+              const bodyIngredientReward = 3 ** unit.tier;
+              const canEvolve = evolutionRequirements && member.exp >= evolutionRequirements.experience && (ingredientEvolution ? run.necromancyIngredients >= evolutionRequirements.gold : run.gold >= evolutionRequirements.gold);
               const evolutionUnavailableReason = !evolutionRequirements || member.exp < evolutionRequirements.experience
                 ? 'Недостатньо досвіду'
-                : 'Недостатньо золота';
+                : ingredientEvolution ? 'Недостатньо інгредієнтів некромантії' : 'Недостатньо золота';
               return <div className="member-actions" key={member.instanceId}>
                 <UnitPortrait unitId={unit.id} className="army-member-portrait" />
                 <div className="member-heading"><strong>{unit.name}</strong><span>HP {member.hp ?? maxHp}/{maxHp} · {experienceCap ? `EXP ${member.exp}/${experienceCap} · надходження ×${experienceMultiplier}` : 'Максимальний тір'}</span></div>
                 <button className="open-unit-details" onClick={() => setSelectedUnitDetailsMemberId(member.instanceId)}>Деталі</button>
                 <button className="open-tactics" onClick={() => setSelectedTacticsMemberId(member.instanceId)}>Налаштувати тактику</button>
                 {member.hp === 0 && <button onClick={() => setRun((current) => reviveUnit(current, member.instanceId, maxHp))}>Воскресити (10)</button>}
+                {member.hp === 0 && <button className="discard-body" title={canHarvestBody ? `Видалити тіло з резерву та отримати ${bodyIngredientReward} інгредієнтів некромантії` : 'Видалити тіло з резерву'} onClick={() => setRun((current) => discardDeadUnit(current, member.instanceId))}>{canHarvestBody ? `Поховати тіло (+${bodyIngredientReward} інгредієнтів)` : 'Видалити тіло'}</button>}
                 {member.hp && member.hp < maxHp && <button onClick={() => setRun((current) => healUnit(current, member.instanceId, maxHp))}>Лікувати</button>}
-                {unit.combat.evolutions.map((targetId) => <button disabled={!canEvolve} title={!canEvolve ? evolutionUnavailableReason : undefined} key={targetId} onClick={() => setRun((current) => evolveUnit(current, member.instanceId, targetId))}>Еволюція: {getEmpireUnit(targetId).name} ({evolutionRequirements.experience} EXP · {evolutionRequirements.gold} золота)</button>)}
+                {unit.combat.evolutions.map((targetId) => <button disabled={!canEvolve} title={!canEvolve ? evolutionUnavailableReason : undefined} key={targetId} onClick={() => setRun((current) => evolveUnit(current, member.instanceId, targetId))}>Еволюція: {getEmpireUnit(targetId).name} ({evolutionRequirements.experience} EXP · {evolutionRequirements.gold} {ingredientEvolution ? 'інгредієнтів' : 'золота'})</button>)}
               </div>;
             })}
           </div>
@@ -1009,9 +1081,9 @@ function App() {
           </div>
           <BattleActionBanner event={playbackEvent} units={playbackState.units} />
           <div className="battlefield" aria-label="Поле бою з розміщенням армій">
-            <BattleFormation title="Ворожа армія Імперії" side="enemy" units={battlePlayback.initialEnemies.map((unit) => playbackState.units.get(unit.id))} activeId={playbackEvent?.attackerId} targetId={playbackEvent?.targetId ?? playbackEvent?.unitId} event={playbackEvent} playback={battlePlayback} />
+            <BattleFormation title="Ворожа армія Імперії" side="enemy" units={[...playbackState.units.values()].filter((unit) => unit.battleSide === 'enemy')} corpseMarkers={playbackState.corpseMarkers.filter((marker) => marker.side === 'enemy')} activeId={playbackEvent?.attackerId} targetId={playbackEvent?.targetId ?? playbackEvent?.unitId} event={playbackEvent} playback={battlePlayback} />
             <strong className="battlefield-versus">VS</strong>
-            <BattleFormation title="Імперія" side="ally" units={battlePlayback.initialAllies.map((unit) => playbackState.units.get(unit.id))} activeId={playbackEvent?.attackerId} targetId={playbackEvent?.targetId ?? playbackEvent?.unitId} event={playbackEvent} playback={battlePlayback} />
+            <BattleFormation title="Імперія" side="ally" units={[...playbackState.units.values()].filter((unit) => unit.battleSide === 'ally')} corpseMarkers={playbackState.corpseMarkers.filter((marker) => marker.side === 'ally')} activeId={playbackEvent?.attackerId} targetId={playbackEvent?.targetId ?? playbackEvent?.unitId} event={playbackEvent} playback={battlePlayback} />
           </div>
           <div className={`action-flash ${playbackEvent?.type ?? 'ready'}`}>{playbackEvent?.type === 'heal' ? '✦ Зцілення' : playbackEvent?.type === 'control' ? '⚡ Контроль' : playbackEvent?.type === 'death' ? '☠ Загибель' : '✹ Удар'}</div>
         </section>}

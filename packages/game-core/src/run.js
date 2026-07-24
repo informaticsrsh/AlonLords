@@ -1,5 +1,5 @@
-import { empireUnits, getEmpireUnit } from './catalog.js';
-import { addLordExperience, createLordProgress, experienceToNextLordLevel, getEmpireLord, getLordStarterUnitIds, LORD_ATTRIBUTE_UPGRADES, normalizeLordProgress } from './lords.js';
+import { empireUnits, getUnit, units } from './catalog.js';
+import { addLordExperience, createLordProgress, experienceToNextLordLevel, getLord, getLordStarterUnitIds, LORD_ATTRIBUTE_UPGRADES, normalizeLordProgress } from './lords.js';
 
 const enemyProfiles = {
   safe: { leadership: 4, growth: 1, maxUnits: 2, label: 'Легкий загін' },
@@ -26,6 +26,20 @@ const EVOLUTION_GOLD_COST_BY_TIER = Object.freeze({
   2: 20,
   3: 35
 });
+
+function usesNecromancyIngredients(unit) {
+  return unit?.faction === 'necropolis' && ['zombie', 'skeleton'].includes(unit.line);
+}
+
+function hasNecropolisFactionBonus(run) {
+  const lord = getLord(run.lordId);
+  const gate = lord?.factionBonusGate ?? [lord?.primaryFaction];
+  return gate.includes('necropolis');
+}
+
+function hasNecromancyIngredientResource(run) {
+  return getRecruitmentFactionIds(run).has('necropolis');
+}
 
 export function getEvolutionRequirements(unit) {
   if (!unit?.combat?.evolutions?.length) return null;
@@ -73,15 +87,20 @@ function createPathReward(leadershipBudget, rng) {
 }
 
 function getLordStarterUnits(run) {
-  return getLordStarterUnitIds(run.lordId).filter((unitId) => getEmpireUnit(unitId));
+  return getLordStarterUnitIds(run.lordId).filter((unitId) => getUnit(unitId));
+}
+
+function getRecruitmentFactionIds(run) {
+  const lord = getLord(run.lordId);
+  return new Set([lord?.primaryFaction ?? 'empire', ...(lord?.secondaryFactions ?? [])]);
 }
 
 function getUnlockableUnitIds(run) {
   const starterUnitIds = new Set(getLordStarterUnits(run));
   // The current recruitment roster consists of tier-1 units. Higher tiers are
   // obtained through unit evolution, rather than recruited directly.
-  return empireUnits
-    .filter((unit) => unit.tier === 1 && !starterUnitIds.has(unit.id))
+  return units
+    .filter((unit) => unit.tier === 1 && getRecruitmentFactionIds(run).has(unit.faction) && !starterUnitIds.has(unit.id))
     .map((unit) => unit.id);
 }
 
@@ -94,7 +113,7 @@ function getUnlockedUnitIds(run) {
 
 export function getRecruitableUnits(run) {
   const unlockedUnitIds = new Set(getUnlockedUnitIds(run));
-  return empireUnits.filter((unit) => unit.tier === 1 && unlockedUnitIds.has(unit.id));
+  return units.filter((unit) => unit.tier === 1 && unlockedUnitIds.has(unit.id));
 }
 
 export function getUnitUnlockProgress(run) {
@@ -246,7 +265,10 @@ export function createDefaultTactics(unit) {
         enemyHealthThreshold: 65,
         effectState: isStatusSkill ? 'missing' : 'any',
         crystal: action.manaCost ? 'at_least' : 'enough',
-        crystalValue: action.manaCost ?? 0
+        crystalValue: action.manaCost ?? 0,
+        ingredient: action.ingredientCost ? 'auto' : 'enough',
+        ingredientReserve: 0,
+        ingredientHealthThreshold: 35
       }];
     })),
     // An untouched target order deliberately uses the target rule authored
@@ -266,7 +288,7 @@ function createRunSeed() {
 }
 
 export function createRun({ lordId = 'empire_lord_henrik', seed = createRunSeed() } = {}) {
-  const lord = getEmpireLord(lordId) ?? getEmpireLord('empire_lord_henrik');
+  const lord = getLord(lordId) ?? getLord('empire_lord_henrik');
   return {
     lordId: lord.id,
     lordProgress: createLordProgress(),
@@ -276,6 +298,7 @@ export function createRun({ lordId = 'empire_lord_henrik', seed = createRunSeed(
     difficulty: 1,
     economicLimit: lord.leadership,
     mines: 0,
+    necromancyIngredients: lord.primaryFaction === 'necropolis' ? 10 : 0,
     unlockedUnitIds: getLordStarterUnitIds(lord.id),
     hardBattleVictories: 0,
     lastUnlockedUnitId: null,
@@ -287,7 +310,7 @@ export function createRun({ lordId = 'empire_lord_henrik', seed = createRunSeed(
 
 /** Combines a lord definition with the saved campaign-specific progression. */
 export function getRunLord(run) {
-  const lord = getEmpireLord(run.lordId) ?? getEmpireLord('empire_lord_henrik');
+  const lord = getLord(run.lordId) ?? getLord('empire_lord_henrik');
   const progress = normalizeLordProgress(run.lordProgress);
   const upgradedStats = Object.fromEntries(Object.entries(LORD_ATTRIBUTE_UPGRADES).map(([attribute, upgrade]) => [
     attribute,
@@ -318,23 +341,30 @@ export function spendLordAttributePoint(run, attribute) {
 
 export function recruitUnit(run, unitId) {
   if (run.phase !== 'hub') return run;
-  const unit = getEmpireUnit(unitId);
+  const unit = getUnit(unitId);
   if (!unit?.combat || !getUnlockedUnitIds(run).includes(unitId)) return run;
   const cost = unit.combat.leadershipCost;
   // Leadership determines the force that can be fielded, rather than the
   // number of units a lord may keep in reserve. Recruitment is limited by
   // gold only; deployment applies the leadership budget before a battle.
-  if (run.gold < cost) return run;
+  const ingredientRecruitment = usesNecromancyIngredients(unit);
+  if (ingredientRecruitment ? (run.necromancyIngredients ?? 0) < cost : run.gold < cost) return run;
 
   const member = {
     instanceId: `${unitId}-${run.nextUnitNumber}`,
     unitId,
+    faction: unit.faction,
+    raceType: unit.raceType,
     hp: null,
     exp: 0,
     position: null,
     tactics: createDefaultTactics(unit)
   };
-  return { ...run, gold: run.gold - cost, army: [...run.army, member], nextUnitNumber: run.nextUnitNumber + 1 };
+  return {
+    ...run,
+    ...(ingredientRecruitment ? { necromancyIngredients: run.necromancyIngredients - cost } : { gold: run.gold - cost }),
+    army: [...run.army, member], nextUnitNumber: run.nextUnitNumber + 1
+  };
 }
 
 export function updateArmyMember(run, instanceId, update) {
@@ -361,14 +391,38 @@ export function reviveUnit(run, instanceId, maxHp) {
   return { ...updateArmyMember(run, instanceId, { hp: Math.ceil(maxHp / 2) }), gold: run.gold - cost };
 }
 
+/**
+ * Permanently removes a fallen member from the reserve. Necropolis-capable
+ * lords turn the body into 3^tier necromancy ingredients; other lords may still
+ * clear the reserve, but do not have that resource to receive.
+ */
+export function discardDeadUnit(run, instanceId) {
+  if (run.phase !== 'hub') return run;
+  const member = run.army.find((item) => item.instanceId === instanceId);
+  if (!member || member.hp !== 0) return run;
+
+  const receivesIngredient = hasNecromancyIngredientResource(run);
+  const unit = getUnit(member.unitId);
+  const ingredientReward = 3 ** Math.max(1, Number(unit?.tier) || 1);
+  return {
+    ...run,
+    army: run.army.filter((item) => item.instanceId !== instanceId),
+    ...(receivesIngredient ? { necromancyIngredients: Math.max(0, Number(run.necromancyIngredients) || 0) + ingredientReward } : {})
+  };
+}
+
 export function evolveUnit(run, instanceId, targetUnitId) {
   if (run.phase !== 'hub') return run;
   const member = run.army.find((item) => item.instanceId === instanceId);
-  const source = member && getEmpireUnit(member.unitId);
-  const target = getEmpireUnit(targetUnitId);
+  const source = member && getUnit(member.unitId);
+  const target = getUnit(targetUnitId);
   const requirements = getEvolutionRequirements(source);
-  if (!member || !source?.combat?.evolutions.includes(targetUnitId) || !target?.combat || !requirements || member.exp < requirements.experience || run.gold < requirements.gold) return run;
-  return { ...updateArmyMember(run, instanceId, { unitId: targetUnitId, hp: null, exp: 0, position: null }), gold: run.gold - requirements.gold };
+  const ingredientEvolution = usesNecromancyIngredients(source);
+  if (!member || !source?.combat?.evolutions.includes(targetUnitId) || !target?.combat || !requirements || member.exp < requirements.experience || (ingredientEvolution ? (run.necromancyIngredients ?? 0) < requirements.gold : run.gold < requirements.gold)) return run;
+  return {
+    ...updateArmyMember(run, instanceId, { unitId: targetUnitId, faction: target.faction, raceType: target.raceType, hp: null, exp: 0, position: null }),
+    ...(ingredientEvolution ? { necromancyIngredients: run.necromancyIngredients - requirements.gold } : { gold: run.gold - requirements.gold })
+  };
 }
 
 export function choosePath(run, path) {
@@ -376,7 +430,7 @@ export function choosePath(run, path) {
   return { ...run, phase: 'battle', selectedPath: path, lastUnlockedUnitId: null };
 }
 
-export function finishBattle(run, { victory, army = run.army, battleExperienceReward = 0, participatedInstanceIds = army.map((member) => member.instanceId) }) {
+export function finishBattle(run, { victory, army = run.army, battleExperienceReward = 0, participatedInstanceIds = army.map((member) => member.instanceId), necromancyIngredients = run.necromancyIngredients ?? 0, defeatedEnemyCount = 0, maxHpByInstance = {} }) {
   const nextDifficulty = victory
     ? run.difficulty + DIFFICULTY_GAIN_PER_VICTORY
     : Math.max(1, run.difficulty - DIFFICULTY_LOSS_ON_DEFEAT);
@@ -389,7 +443,7 @@ export function finishBattle(run, { victory, army = run.army, battleExperienceRe
   const experiencedArmy = army.map((member) => {
     // Reserve units neither fight nor receive battle experience.
     if (!participants.has(member.instanceId)) return member;
-    const unit = getEmpireUnit(member.unitId);
+    const unit = getUnit(member.unitId);
     const experienceCap = getUnitExperienceCap(unit);
     const currentExperience = Math.min(experienceCap, Math.max(0, Number(member.exp) || 0));
     const isSurvivor = member.hp === null || member.hp === undefined || Number(member.hp) > 0;
@@ -411,6 +465,16 @@ export function finishBattle(run, { victory, army = run.army, battleExperienceRe
   const lastUnlockedUnitId = isHardBattleVictory
     ? selectUnitUnlock(run, hardBattleVictories, unlockedUnitIds)
     : null;
+  const recoveredArmy = experiencedArmy.map((member) => {
+    const before = run.army.find((previous) => previous.instanceId === member.instanceId);
+    const wasLostThisBattle = Number(before?.hp ?? 1) !== 0 && Number(member.hp) === 0;
+    const unit = getUnit(member.unitId);
+    const maxHp = maxHpByInstance instanceof Map ? maxHpByInstance.get(member.instanceId) : maxHpByInstance[member.instanceId];
+    if (wasLostThisBattle && hasNecropolisFactionBonus(run) && unit?.faction === 'necropolis' && unit.raceType === 'undead' && Number.isFinite(maxHp)) {
+      return { ...member, hp: Math.ceil(maxHp / 2) };
+    }
+    return member;
+  });
   return {
     ...run,
     lives,
@@ -418,10 +482,14 @@ export function finishBattle(run, { victory, army = run.army, battleExperienceRe
     gold: victory ? run.gold + (rewards.goldReward ?? 0) + run.mines : run.gold,
     economicLimit: run.economicLimit + (rewards.economicLimitReward ?? 0),
     mines: run.mines + (rewards.mineReward ?? 0),
+    // A fallen ally becomes an ingredient only when the player explicitly
+    // disposes of that body in the reserve. Enemy victories retain their
+    // existing battle reward here.
+    necromancyIngredients: Math.max(0, Number(necromancyIngredients) || 0) + (victory ? Math.max(0, Number(defeatedEnemyCount) || 0) : 0),
     unlockedUnitIds: lastUnlockedUnitId ? [...unlockedUnitIds, lastUnlockedUnitId] : unlockedUnitIds,
     hardBattleVictories,
     lastUnlockedUnitId,
-    army: experiencedArmy,
+    army: recoveredArmy,
     lordProgress,
     phase: lives > 0 ? 'hub' : 'game_over',
     selectedPath: null

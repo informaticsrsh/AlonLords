@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addLordExperience, applyActionEffect, applyBattleAuras, beginTurn, calculateDamage, canPlaceUnit, choosePath, createGrid, createPaths, createRun, createUnitInstance, empireUnits, evaluateFormula, evolveUnit, expandAreaTargets, finishBattle, generateEnemyArmy, getAccessibleTargets, getBattleLordStats, getEmpireLord, getEmpireUnit, getEvolutionRequirements, getLordSkillEffects, getRecruitableUnits, getRunLord, getUnitExperienceCap, getUnitExperienceMultiplier, getUnitUnlockProgress, healUnit, isActionUsable, moveUnit, placeUnit, recruitUnit, resolveAction, reviveUnit, selectAutomaticAction, simulateBattle, simulateBattleSeries, spendActionResources, spendLordAttributePoint } from '../src/index.js';
+import { addLordExperience, applyActionEffect, applyBattleAuras, beginTurn, calculateDamage, canPlaceUnit, choosePath, createGrid, createPaths, createRun, createUnitInstance, discardDeadUnit, empireUnits, evaluateFormula, evolveUnit, expandAreaTargets, finishBattle, generateEnemyArmy, getAccessibleTargets, getBattleLordStats, getEmpireLord, getEmpireUnit, getEvolutionRequirements, getLord, getLordSkillEffects, getRecruitableUnits, getRunLord, getUnit, getUnitExperienceCap, getUnitExperienceMultiplier, getUnitUnlockProgress, healUnit, isActionUsable, moveUnit, necropolisUnits, placeUnit, recruitUnit, resolveAction, reviveUnit, selectAutomaticAction, simulateBattle, simulateBattleSeries, spendActionResources, spendLordAttributePoint, unitsByFaction } from '../src/index.js';
 
 const allies = [
   { id: 'guard', maxHp: 24, attack: 7, critChance: 0.2 }
@@ -26,6 +26,32 @@ describe('simulateBattle', () => {
     expect(series).toMatchObject({ battles: 10, wins: expect.any(Number), losses: expect.any(Number), draws: expect.any(Number) });
     expect(series.wins + series.losses + series.draws).toBe(10);
     expect(series).toEqual(simulateBattleSeries({ allies, enemies, seed: 7, battles: 10 }));
+  });
+
+  it('keeps every HP value finite in the battle-summary formation from the reported regression', () => {
+    const playerLord = { ...getLord('empire_lord_arthur'), vitality: 5, battlePower: 6, crystalRegenSpeed: 7 };
+    const allyUnitIds = ['empire_infantry_t1', 'empire_archer_t2_sniper', 'empire_archer_t2_sniper'];
+    const battleAllies = allyUnitIds.map((unitId, index) => ({
+      ...createUnitInstance(getUnit(unitId), playerLord),
+      id: `ally-${index + 1}`,
+      lord: playerLord,
+      position: { row: index === 0 ? 0 : 1, column: index }
+    }));
+    const enemyArmy = generateEnemyArmy({ pathId: 'risky', difficulty: 2, seed: 6 });
+    const enemyLord = { vitality: 0, battlePower: 0, crystalVolume: enemyArmy.crystal.manaMax, crystalRegenSpeed: enemyArmy.crystal.manaRegen };
+    const battleEnemies = enemyArmy.units.map((unit) => ({
+      ...createUnitInstance(getUnit(unit.unitId), enemyLord),
+      id: unit.id,
+      lord: enemyLord,
+      position: unit.position
+    }));
+
+    const battle = simulateBattle({ allies: battleAllies, enemies: battleEnemies, lord: playerLord, enemyCrystal: enemyArmy.crystal, seed: 8 });
+
+    expect(enemyArmy.units.map((unit) => unit.unitId)).toEqual(['empire_silent_t1', 'empire_silent_t1', 'empire_infantry_t1']);
+    expect([...battle.allies, ...battle.enemies].every((unit) => Number.isFinite(unit.hp) && Number.isFinite(unit.maxHp))).toBe(true);
+    expect(battle.events.filter((event) => event.hpBefore !== undefined || event.hpAfter !== undefined)
+      .every((event) => Number.isFinite(event.hpBefore) && Number.isFinite(event.hpAfter))).toBe(true);
   });
 });
 
@@ -54,6 +80,18 @@ describe('battle grid', () => {
 });
 
 describe('Empire unit catalog', () => {
+  it('evaluates every documented unit HP and action formula to a finite number', () => {
+    const lord = { vitality: 5, battlePower: 6, crystalVolume: 60, crystalRegenSpeed: 10 };
+
+    for (const unit of [...empireUnits, ...necropolisUnits]) {
+      const instance = createUnitInstance(unit, lord);
+      expect(Number.isFinite(instance.maxHp), `${unit.id} HP formula`).toBe(true);
+      for (const action of unit.combat.actions) {
+        expect(Number.isFinite(evaluateFormula(action.formula, lord)), `${unit.id}/${action.id} action formula`).toBe(true);
+      }
+    }
+  });
+
   it('loads every documented resistance and positional modifier from the full unit schema', () => {
     expect(empireUnits).toHaveLength(77);
     for (const unit of empireUnits) {
@@ -380,6 +418,146 @@ describe('Empire unit catalog', () => {
   });
 });
 
+describe('Necropolis foundation', () => {
+  it('exposes faction-neutral catalogs and preserves a unit faction and race in battle', () => {
+    expect(necropolisUnits).toHaveLength(88);
+    expect(unitsByFaction('necropolis')).toEqual(necropolisUnits);
+    for (const unit of necropolisUnits) {
+      expect(unit.combat).toBeTruthy();
+      for (const evolutionId of unit.combat.evolutions) expect(getUnit(evolutionId)).toBeTruthy();
+    }
+    const leper = getUnit('necro_zombie_t1_leper');
+    expect(createUnitInstance(leper, { vitality: 2, battlePower: 3 })).toMatchObject({
+      faction: 'necropolis', raceType: 'human', unitId: 'necro_zombie_t1_leper'
+    });
+    expect(createUnitInstance(getUnit('necro_skeleton_t1'), { vitality: 2, battlePower: 3 })).toMatchObject({
+      faction: 'necropolis', raceType: 'undead'
+    });
+  });
+
+  it('starts necropolis runs with the shared ingredient resource and uses the universal lord catalog', () => {
+    const run = createRun({ lordId: 'necro_lord_korvin', seed: 1 });
+    expect(getLord('necro_lord_korvin').primaryFaction).toBe('necropolis');
+    expect(run).toMatchObject({ lordId: 'necro_lord_korvin', necromancyIngredients: 10 });
+    expect(getRecruitableUnits(run).map((unit) => unit.faction)).toEqual(expect.arrayContaining(['necropolis']));
+  });
+
+  it('uses the battle ingredient pool as an action requirement and decrements it', () => {
+    const action = { id: 'overdose', ingredientCost: 1 };
+    expect(isActionUsable(action, { cooldowns: {} }, { mana: 0, necromancyIngredients: 0 })).toBe(false);
+    const battle = simulateBattle({
+      allies: [{ id: 'doctor', faction: 'necropolis', hp: 10, maxHp: 10, actions: [{ ...action, type: 'poison', effectKind: 'damage', rangeType: 'ranged', formula: { base: 10, lordStat: 'battlePower', multiplier: 0 }, targetRule: { side: 'enemy', selection: 'nearest', count: 1 } }] }],
+      enemies: [{ id: 'target', hp: 10, maxHp: 10 }],
+      necromancyIngredients: 1,
+      maxRounds: 1
+    });
+    expect(battle.allyCrystal.necromancyIngredients).toBe(0);
+  });
+
+  it('creates a tracked summon with an ingredient alternative cast when no corpse is available', () => {
+    const necromancer = createUnitInstance(getUnit('necro_cultist_t1'), { vitality: 2, battlePower: 3, crystalVolume: 20, crystalRegenSpeed: 0 });
+    const battle = simulateBattle({
+      allies: [necromancer],
+      enemies: [{ id: 'target', hp: 100, maxHp: 100 }],
+      necromancyIngredients: 1,
+      maxRounds: 1
+    });
+    const summonEvent = battle.events.find((event) => event.type === 'summon');
+    expect(summonEvent).toMatchObject({ attackerId: 'necro_cultist_t1', usedIngredientAltCast: true });
+    expect(battle.summonsBySource.size).toBe(0);
+    expect(battle.allies.find((unit) => unit.id === summonEvent.summonId)).toMatchObject({ sourceInstanceId: 'necro_cultist_t1', faction: 'necropolis', raceType: 'undead' });
+    expect(battle.allyCrystal.necromancyIngredients).toBe(0);
+  });
+
+  it('never uses an undefined fallback attack when a data-backed unit has no usable tactic', () => {
+    const lord = { vitality: 0, battlePower: 0, crystalVolume: 0, crystalRegenSpeed: 0 };
+    const leper = {
+      ...createUnitInstance(getUnit('necro_zombie_t1_leper'), lord),
+      id: 'leper',
+      tactics: { actionPriority: [] }
+    };
+    const battle = simulateBattle({
+      allies: [leper],
+      enemies: [{ id: 'target', hp: 100, maxHp: 100, actions: [] }],
+      lord,
+      maxRounds: 1
+    });
+
+    expect(leper.attack).toBeUndefined();
+    expect(battle.events.some((event) => event.attackerId === 'leper')).toBe(false);
+    expect(battle.events.every((event) => [event.amount, event.damage, event.hpBefore, event.hpAfter]
+      .filter((value) => value !== undefined)
+      .every(Number.isFinite))).toBe(true);
+  });
+
+  it('applies Korvin finalizers and Avern’s ON_ACTION_RESOLVE ingredient multiplier', () => {
+    const korvin = { ...getLord('necro_lord_korvin'), level: 1 };
+    const leper = createUnitInstance(getUnit('necro_zombie_t1_leper'), korvin);
+    expect(leper).toMatchObject({ maxHp: 65.65, actionDamageMultiplier: 1.01, resistances: { physical: 10 } });
+
+    const target = { id: 'target', hp: 50, maxHp: 50 };
+    const action = { id: 'overdose', type: 'poison', effectKind: 'damage', formula: { base: 10, lordStat: 'battlePower', multiplier: 0 }, targetRule: { side: 'enemy', selection: 'nearest', count: 1 }, ingredientCost: 1 };
+    const result = applyActionEffect(action, { battlePower: 0 }, [target], () => 1, { id: 'doctor', faction: 'necropolis', lord: { ...getLord('necro_lord_avern'), level: 1 } });
+    expect(result.changes[0]).toMatchObject({ damage: 11, value: 11, hpAfter: 39 });
+  });
+
+  it('uses ingredients for the zombie and skeleton strategic paths, then restores only undead after battle', () => {
+    let run = createRun({ lordId: 'necro_lord_korvin', seed: 1 });
+    const originalGold = run.gold;
+    run = recruitUnit(run, 'necro_zombie_t1_leper');
+    expect(run).toMatchObject({ gold: originalGold, necromancyIngredients: 8 });
+    const member = { ...run.army[0], exp: 100 };
+    const evolved = evolveUnit({ ...run, necromancyIngredients: 20, army: [member] }, member.instanceId, 'necro_zombie_t2_rotten');
+    expect(evolved).toMatchObject({ necromancyIngredients: 10, army: [{ unitId: 'necro_zombie_t2_rotten', raceType: 'undead' }] });
+
+    const recovered = finishBattle({ ...run, phase: 'battle', selectedPath: { id: 'safe' }, army: [
+      { instanceId: 'skeleton', unitId: 'necro_skeleton_t1', hp: 10, exp: 0 },
+      { instanceId: 'human', unitId: 'necro_cultist_t1', hp: 10, exp: 0 }
+    ] }, {
+      victory: true,
+      army: [{ instanceId: 'skeleton', unitId: 'necro_skeleton_t1', hp: 0, exp: 0 }, { instanceId: 'human', unitId: 'necro_cultist_t1', hp: 0, exp: 0 }],
+      necromancyIngredients: 0,
+      defeatedEnemyCount: 2,
+      maxHpByInstance: { skeleton: 20, human: 30 }
+    });
+    expect(recovered.army).toMatchObject([{ hp: 10 }, { hp: 0 }]);
+    expect(recovered.necromancyIngredients).toBe(2);
+    expect(discardDeadUnit(recovered, 'human')).toMatchObject({ necromancyIngredients: 5, army: [{ instanceId: 'skeleton' }] });
+    expect(discardDeadUnit({ ...recovered, army: [{ instanceId: 't2-body', unitId: 'necro_zombie_t2_rotten', hp: 0, exp: 0 }] }, 't2-body')).toMatchObject({ necromancyIngredients: 11, army: [] });
+  });
+
+  it('restores the lord crystal from channel_crystal and applies Avern’s ingredient modifier', () => {
+    const channel = getUnit('necro_cursed_t1').combat.actions.find((action) => action.id === 'channel_crystal');
+    const battle = simulateBattle({
+      allies: [{ id: 'spirit', faction: 'necropolis', hp: 10, maxHp: 10, actions: [channel] }],
+      enemies: [{ id: 'enemy', hp: 10, maxHp: 10 }],
+      lord: { ...getLord('necro_lord_avern'), crystalVolume: 50, crystalRegenSpeed: 0 },
+      necromancyIngredients: 1,
+      maxRounds: 1
+    });
+    expect(battle.events.find((event) => event.type === 'lordResourceRestore')).toMatchObject({ amount: 11, resource: 'crystal' });
+    expect(battle.allyCrystal.necromancyIngredients).toBe(0);
+  });
+
+  it('lets Vaylar recruit from both factions and applies the Necropolis recovery gate', () => {
+    const run = createRun({ lordId: 'hybrid_lord_vaylar', seed: 1 });
+    expect(getRecruitableUnits(run).map((unit) => unit.faction)).toEqual(expect.arrayContaining(['empire', 'necropolis']));
+    expect(getLordSkillEffects(getLord('hybrid_lord_vaylar'))).toMatchObject({ factionBonusGate: ['empire', 'necropolis'], hirePool: ['empire', 'necropolis'] });
+    expect(getLordSkillEffects(getLord('hybrid_lord_vaylar'))).not.toHaveProperty('faithGainMultiplier');
+    const completed = finishBattle({ ...run, phase: 'battle', selectedPath: { id: 'safe' }, army: [{ instanceId: 'bone', unitId: 'necro_skeleton_t1', hp: 5, exp: 0 }] }, {
+      victory: true,
+      army: [{ instanceId: 'bone', unitId: 'necro_skeleton_t1', hp: 0, exp: 0 }],
+      maxHpByInstance: { bone: 20 }
+    });
+    expect(completed.army[0].hp).toBe(10);
+  });
+
+  it('supports negative resistance and keeps a 100% immunity immune after penetration', () => {
+    expect(calculateDamage({ type: 'poison' }, 100, {}, { resistances: { poison: -25 } }, () => 1)).toMatchObject({ amount: 125, resistance: -0.25 });
+    expect(calculateDamage({ type: 'poison', ignoreResistancePct: 1 }, 100, {}, { resistances: { poison: 100 } }, () => 1)).toMatchObject({ amount: 0, resistance: 1 });
+  });
+});
+
 describe('run loop', () => {
   it('levels a lord, awards three skill points, and spends them on base attributes', () => {
     const progressed = addLordExperience({ level: 1, experience: 45, skillPoints: 0 }, 10);
@@ -549,6 +727,16 @@ describe('run loop', () => {
     expect(evolved.army[0]).toMatchObject({ unitId: 'empire_archer_t2_sniper', exp: 0, hp: null });
     expect(evolved.gold).toBe(5);
     expect(revived.army[0].hp).toBe(18);
+  });
+
+  it('removes fallen bodies for every lord but grants an ingredient only to Necropolis-capable lords', () => {
+    const empireRun = recruitUnit(createRun(), 'empire_archer_t1');
+    const empireMember = empireRun.army[0];
+    const clearedEmpireRun = discardDeadUnit({ ...empireRun, necromancyIngredients: 4, army: [{ ...empireMember, hp: 0 }] }, empireMember.instanceId);
+    const livingEmpireRun = { ...empireRun, army: [{ ...empireMember, hp: 12 }] };
+
+    expect(clearedEmpireRun).toMatchObject({ necromancyIngredients: 4, army: [] });
+    expect(discardDeadUnit(livingEmpireRun, empireMember.instanceId)).toBe(livingEmpireRun);
   });
 
   it('requires both the published experience threshold and gold to evolve', () => {

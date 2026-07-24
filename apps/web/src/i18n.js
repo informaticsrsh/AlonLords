@@ -23,7 +23,7 @@ const messages = {
       eyebrow: 'Нова кампанія',
       title: 'Оберіть фракцію та лорда',
       listLabel: 'Список фракцій',
-      lordOfEmpire: 'Лорд Імперії',
+      lordOfFaction: 'Лорд фракції',
       lordDetails: 'Деталі лорда',
       chooseLord: 'Обрати лорда й почати',
       portrait: 'Портрет {name}',
@@ -32,6 +32,12 @@ const messages = {
         feature: 'Віра',
         description: 'Починає кожен бій з 50 Віри. Віра зростає за знищення ворогів та зменшується від втрат союзників.',
         mechanic: 'Висока Віра прискорює дії армії, низька — сповільнює. Лорди Імперії по-своєму змінюють цю механіку.'
+      },
+      necropolis: {
+        name: 'Орди Нежиті',
+        feature: 'Некромантія',
+        description: 'Починає похід з інгредієнтами некромантії для ритуалів, призовів і спеціальних дій.',
+        mechanic: 'Нежить Некрополя повертається після бою; інгредієнти живлять заклинання та польові реакції.'
       }
     },
     campaign: {
@@ -49,6 +55,7 @@ const messages = {
       resourcesLabel: 'Ресурси забігу',
       lives: 'Життя',
       gold: 'Золото',
+      ingredients: 'Інгредієнти',
       mines: 'Рудники',
       leadership: 'Лідерство в полі',
       difficulty: 'Складність',
@@ -91,7 +98,7 @@ const messages = {
       eyebrow: 'New campaign',
       title: 'Choose a faction and lord',
       listLabel: 'Faction list',
-      lordOfEmpire: 'Empire lord',
+      lordOfFaction: 'Faction lord',
       lordDetails: 'Lord details',
       chooseLord: 'Choose lord and begin',
       portrait: 'Portrait of {name}',
@@ -100,6 +107,12 @@ const messages = {
         feature: 'Faith',
         description: 'Starts every battle with 50 Faith. Faith grows when enemies fall and declines when allies are lost.',
         mechanic: 'High Faith speeds up the army; low Faith slows it down. Each Empire lord changes this mechanic in a distinct way.'
+      },
+      necropolis: {
+        name: 'Undead Hordes',
+        feature: 'Necromancy',
+        description: 'Begins the run with necromancy ingredients for rituals, summons, and special actions.',
+        mechanic: 'Necropolis undead return after battle; ingredients fuel spells and battlefield reactions.'
       }
     },
     campaign: {
@@ -117,6 +130,7 @@ const messages = {
       resourcesLabel: 'Run resources',
       lives: 'Lives',
       gold: 'Gold',
+      ingredients: 'Ingredients',
       mines: 'Mines',
       leadership: 'Leadership deployed',
       difficulty: 'Difficulty',
@@ -147,7 +161,10 @@ const gameContent = {
   en: {
     lords: {
       empire_lord_henrik: { name: 'Henrik the Fortunate', description: 'Increases Faith gained from victories and softens the Faith lost when allies die.' },
-      empire_lord_arthur: { name: 'Arthur the Merciful', description: 'Healthy allies hit wounded enemies harder and can finish them with a Mercy Strike.' }
+      empire_lord_arthur: { name: 'Arthur the Merciful', description: 'Healthy allies hit wounded enemies harder and can finish them with a Mercy Strike.' },
+      necro_lord_korvin: { name: 'Korvin the Renegade', description: 'Strengthens only his raised Rotten Regiment: health, action damage, and physical resistance.' },
+      necro_lord_avern: { name: 'Avern the Archlich', description: 'Increases the result of Necropolis actions that spend necromancy ingredients.' },
+      hybrid_lord_vaylar: { name: 'Vaylar, Warden of the Border', description: 'Commands Empire and Necropolis troops, enabling both factions’ base bonuses in one army.' }
     },
     units: {
       empire_archer_t1: 'Militia Archer', empire_archer_t2_sniper: 'Sniper', empire_archer_t2_crossbow: 'Crossbowman', empire_archer_t3_executioner: 'Executioner Marksman', empire_archer_t3_scout: 'Scout Archer', empire_archer_t3_heavy_crossbow: 'Heavy Crossbowman', empire_archer_t3_fire_crossbow: 'Fire Crossbowman', empire_archer_t4_royal_marksman: 'Royal Marksman', empire_archer_t4_falcon_marksman: 'Falcon Marksman', empire_archer_t4_plate_breaker: 'Plate Breaker', empire_archer_t4_immolator: 'Immolator',
