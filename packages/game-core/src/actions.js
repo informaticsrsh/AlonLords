@@ -38,7 +38,10 @@ function hasPositionCondition(unit, allies, condition) {
   const frontline = rows.length ? Math.min(...rows) : null;
   const backline = rows.length ? Math.max(...rows) : null;
   if (condition === 'is_own_vanguard') return unit.position.row === frontline;
-  if (condition === 'is_own_backline') return unit.position.row === backline;
+  // A formation with a single occupied row has a vanguard, but no distinct
+  // back line. This prevents a lone unit from receiving conflicting front-
+  // line penalties and back-line bonuses at the same time.
+  if (condition === 'is_own_backline') return backline !== frontline && unit.position.row === backline;
   if (condition === 'is_own_vanguard_unshielded') return unit.position.row === frontline && adjacent.length === 0;
   if (condition === 'no_adjacent_allies') return adjacent.length === 0;
   if (condition === 'adjacent_ally_melee') return adjacent.some((ally) => ally.role === 'melee');
@@ -56,8 +59,10 @@ function positionBonuses(unit, allies = []) {
     if (/ignore_resistance_pct/i.test(effect)) bonuses.ignoreResistancePct += percentFrom(effect, 'ignore_resistance_pct');
     if (/resistances/i.test(effect) && signed) bonuses.resistanceBonus += Number(signed[1]) / 100;
     if (/контратаки/i.test(effect) && signed) bonuses.counterMultiplier *= 1 + Number(signed[1]) / 100;
+    const burnStack = effect.match(/([+-]?\d+)\s*burn\s*stack/i);
+    if (burnStack) bonuses.burnStackBonus += Number(burnStack[1]);
     return bonuses;
-  }, { formulaMultiplier: 1, critChanceBonus: 0, ignoreResistancePct: 0, resistanceBonus: 0, counterMultiplier: 1 });
+  }, { formulaMultiplier: 1, critChanceBonus: 0, ignoreResistancePct: 0, resistanceBonus: 0, counterMultiplier: 1, burnStackBonus: 0 });
 }
 
 function passivePercent(unit, keyword) {
@@ -76,15 +81,74 @@ function effectPercent(unit, key) {
   return (unit.effects ?? []).reduce((total, effect) => total + (effect[key] ?? 0), 0);
 }
 
+function activeAttackMultiplier(unit) {
+  return (unit?.effects ?? []).reduce((multiplier, effect) => {
+    if (!effect.attackMultiplier || (effect.minimumBattleSpirit ?? -Infinity) >= (unit.battleSpirit ?? -Infinity)) return multiplier;
+    return multiplier * (1 + effect.attackMultiplier);
+  }, 1);
+}
+
+function statusStacking(action, status) {
+  const text = `${action.effect ?? ''} ${status?.effect ?? ''}`.toLowerCase();
+  const explicitMaxStacks = action.burnDot?.stacksMax ?? status?.stacksMax ?? status?.maxStacks;
+  const stackLimit = text.match(/стак(?:ається|ується)?\s*(?:до)?\s*([0-9]+)/iu);
+  const resistanceCap = /resist/i.test(text)
+    ? text.match(/до\s*-?([0-9.]+)\s*%/iu)
+    : null;
+  const maxStacks = explicitMaxStacks ?? (stackLimit ? Number(stackLimit[1]) : null);
+  return {
+    canStack: maxStacks !== null || /стак/iu.test(text),
+    maxStacks,
+    resistanceReductionCap: resistanceCap ? Number(resistanceCap[1]) / 100 : null
+  };
+}
+
+function mergeStatusEffect(existingEffects, effect, stacking) {
+  const existing = existingEffects.find((candidate) => candidate.id === effect.id);
+  if (!existing) {
+    return [...existingEffects, {
+      ...effect,
+      ...(stacking.canStack ? { stacks: Math.min(stacking.maxStacks ?? Infinity, effect.stacks ?? 1), maxStacks: stacking.maxStacks, resistanceReductionCap: stacking.resistanceReductionCap } : {})
+    }];
+  }
+
+  const duration = existing.duration === null || effect.duration === null
+    ? null
+    : Math.max(existing.duration ?? 0, effect.duration ?? 0);
+  if (!stacking.canStack) {
+    return existingEffects.map((candidate) => candidate.id === effect.id ? { ...candidate, ...effect, duration } : candidate);
+  }
+
+  const stacks = Math.min(stacking.maxStacks ?? Infinity, (existing.stacks ?? 1) + (effect.stacks ?? 1));
+  return existingEffects.map((candidate) => candidate.id === effect.id
+    ? {
+      ...candidate,
+      ...effect,
+      duration,
+      stacks,
+      maxStacks: stacking.maxStacks,
+      resistanceReductionCap: stacking.resistanceReductionCap
+    }
+    : candidate);
+}
+
 function resistanceFor(target, damageType) {
   const rawBase = target.resistances?.[damageType] ?? target.resistance ?? 0;
   // Content stores resistance in percentage points (including negative
   // vulnerabilities); callers may still use decimal modifiers internally.
   const normalizedBase = Math.abs(rawBase) > 1 ? rawBase / 100 : rawBase;
-  const base = normalizedBase + (target.auraResistanceBonus ?? 0) + (target.positionResistanceBonus ?? 0);
+  const statusResistanceBonus = (target.effects ?? []).reduce((total, effect) => (
+    effect.resistanceBonus && (!effect.resistanceTypes || effect.resistanceTypes.includes(damageType))
+      ? total + effect.resistanceBonus
+      : total
+  ), 0);
+  const base = normalizedBase + (target.auraResistanceBonus ?? 0) + (target.positionResistanceBonus ?? 0) + statusResistanceBonus;
   const reduction = (target.effects ?? [])
     .filter((effect) => effect.resistanceReduction)
-    .reduce((total, effect) => total + effect.resistanceReduction, 0);
+    .reduce((total, effect) => total + Math.min(
+      effect.resistanceReduction * (effect.stacks ?? 1),
+      effect.resistanceReductionCap ?? Infinity
+    ), 0);
   return Math.max(-1, Math.min(1, base - reduction));
 }
 
@@ -98,7 +162,7 @@ export function calculateDamage(action, amount, attacker, target, rng = Math.ran
   // Penetration can reduce resistance, but a documented 100% immunity stays
   // immune instead of becoming a vulnerability.
   const resistance = baseResistance >= 1 ? 1 : baseResistance * (1 - penetration);
-  const damage = amount * (attacker?.auraAttackMultiplier ?? 1) * raceBonus * (critical ? (action.critMultiplier ?? 2) : 1) * (1 - resistance) * (1 - (target.damageReductionPct ?? 0));
+  const damage = amount * (attacker?.auraAttackMultiplier ?? 1) * activeAttackMultiplier(attacker) * raceBonus * (critical ? (action.critMultiplier ?? 2) : 1) * (1 - resistance) * (1 - (target.damageReductionPct ?? 0));
   return { amount: damage, critical, resistance, evaded: false };
 }
 
@@ -106,34 +170,24 @@ export function getAccessibleTargets(candidates, attacker, rangeType) {
   const living = candidates.filter((unit) => unit.hp > 0);
   if (rangeType !== 'melee' || !attacker?.position || living.some((unit) => !unit.position)) return living;
 
-  const rows = [...new Set(living.map((unit) => unit.position.row))].sort((a, b) => a - b);
-  for (const row of rows) {
-    const rowTargets = living.filter((unit) => unit.position.row === row);
-    const hasOffsetCenter = Number.isInteger(attacker.formationColumns)
-      && Number.isInteger(rowTargets[0]?.formationColumns)
-      && (attacker.formationColumns - rowTargets[0].formationColumns) % 2 !== 0;
-    const opposingTargets = rowTargets.filter((unit) => hasOffsetCenter
-      ? opposingColumnDistance(unit, attacker) === 0.5
-      : opposingColumnDistance(unit, attacker) <= 1);
-
-    // In each enemy row, melee units first attack the unit directly opposite
-    // them and its two horizontal neighbours. If formations have different
-    // parity, the opposing point falls between two cells, so only those two
-    // cells are accessible. Only when that area is empty do they expand to the
-    // remaining units in that row. The next row is checked only after the
-    // current row has no living enemies.
-    if (opposingTargets.length) return opposingTargets;
-    if (rowTargets.length) return rowTargets;
-  }
-
-  return [];
+  // Melee may only reach the active enemy frontline, then only the opposing
+  // cell and its horizontal neighbours. A unit must not strike through an
+  // occupied but non-adjacent vanguard cell to reach a farther unit.
+  const frontline = Math.min(...living.map((unit) => unit.position.row));
+  const rowTargets = living.filter((unit) => unit.position.row === frontline);
+  const hasOffsetCenter = Number.isInteger(attacker.formationColumns)
+    && Number.isInteger(rowTargets[0]?.formationColumns)
+    && (attacker.formationColumns - rowTargets[0].formationColumns) % 2 !== 0;
+  return rowTargets.filter((unit) => hasOffsetCenter
+    ? opposingColumnDistance(unit, attacker) === 0.5
+    : opposingColumnDistance(unit, attacker) <= 1);
 }
 
 export function findGuardian(target, allies) {
   if (!target.position) return null;
   return allies.find((ally) => {
     const guardian = ally.passives?.find((passive) => passive.id === 'guardian');
-    if (!guardian || !ally.position || ally.hp <= 0) return false;
+    if (!guardian || ally.id === target.id || !ally.position || ally.hp <= 0) return false;
     return Math.abs(ally.position.row - target.position.row) + Math.abs(ally.position.column - target.position.column) === 1;
   }) ?? null;
 }
@@ -151,7 +205,13 @@ export function selectTargets(candidates, rule, rng = Math.random, attacker = nu
     return [...living].sort((a, b) => (b.threat ?? 0) - (a.threat ?? 0)).slice(0, count);
   }
   if (rule.selection === 'random') {
-    return [...living].sort(() => rng() - 0.5).slice(0, count);
+    const shuffled = [...living];
+    for (let index = 0; index < Math.min(count, shuffled.length); index += 1) {
+      const random = Math.min(1 - Number.EPSILON, Math.max(0, rng()));
+      const swapIndex = index + Math.floor(random * (shuffled.length - index));
+      [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
+    }
+    return shuffled.slice(0, count);
   }
   return attacker?.position
     ? [...living].sort((a, b) => distanceByColumns(a, attacker) - distanceByColumns(b, attacker)).slice(0, count)
@@ -164,14 +224,24 @@ export function expandAreaTargets(candidates, primaryTargets, action) {
   const origin = primaryTargets[0];
   const radius = action.aoeRadius ?? action.splashRadius ?? 1;
   const width = action.targetRule?.width ?? radius;
+  const depth = action.aoeDepth;
+  if (shape === 'width') {
+    // `width` is the number of cells struck in the target row, not a radius.
+    // Thus width: 2 means the selected target and one neighbouring cell.
+    return candidates
+      .filter((unit) => unit.hp > 0 && unit.position && unit.position.row === origin.position.row)
+      .sort((left, right) => Math.abs(left.position.column - origin.position.column) - Math.abs(right.position.column - origin.position.column))
+      .slice(0, width);
+  }
   const matchesShape = (unit) => {
     if (!unit.position || unit.hp <= 0) return false;
-    if (shape === 'row') return unit.position.row === origin.position.row;
+    if (shape === 'row') return depth
+      ? unit.position.row >= origin.position.row && unit.position.row < origin.position.row + depth
+      : unit.position.row === origin.position.row;
     if (shape === 'column') return unit.position.column === origin.position.column;
     if (shape === 'circle') return Math.max(Math.abs(unit.position.row - origin.position.row), Math.abs(unit.position.column - origin.position.column)) <= radius;
     if (shape === 'cross') return unit.position.row === origin.position.row || unit.position.column === origin.position.column;
     if (shape === 'diagonal') return Math.abs(unit.position.row - origin.position.row) === Math.abs(unit.position.column - origin.position.column);
-    if (shape === 'width') return unit.position.row === origin.position.row && Math.abs(unit.position.column - origin.position.column) <= width;
     return false;
   };
   return candidates.filter(matchesShape);
@@ -214,12 +284,14 @@ function includeNeighbors(candidates, targets, action) {
 export function resolveAction(action, lord, candidates, rng, attacker) {
   const targetRule = getTacticalTargetRule(action, attacker);
   const primaryTargets = selectTargets(candidates, targetRule, rng, attacker, action.rangeType);
-  return {
+  const resolution = {
     actionId: action.id,
     effectKind: action.effectKind,
     amount: evaluateFormula(action.formula, lord),
     targets: includeNeighbors(candidates, expandAreaTargets(candidates, primaryTargets, action), action)
   };
+  Object.defineProperty(resolution, 'primaryTargetIds', { value: new Set(primaryTargets.map((target) => target.id)) });
+  return resolution;
 }
 
 function getTacticalTargetRule(action, attacker) {
@@ -251,9 +323,12 @@ export function applyActionEffect(action, lord, candidates, rng, attacker, guard
     const hpBefore = target.hp;
     const effectsBefore = target.effects ?? [];
     const healingMaxHpPct = action.healingMaxHpPct ?? (action.id === 'consume_ingredient_heal' ? 0.4 : 0);
-    const resolvedAmount = action.effectKind === 'heal' && healingMaxHpPct
+    const targetMultiplier = action.includeTargetNeighbors && !baseResolution.primaryTargetIds.has(target.id)
+      ? (action.neighborEffectMultiplier ?? 1)
+      : 1;
+    const resolvedAmount = (action.effectKind === 'heal' && healingMaxHpPct
       ? target.maxHp * healingMaxHpPct
-      : resolution.amount;
+      : resolution.amount) * targetMultiplier;
     const guardian = action.effectKind === 'damage' ? findGuardian(target, guardians) : null;
     const redirectPct = guardian ? Number(guardian.passives.find((passive) => passive.id === 'guardian').effect.match(/([0-9.]+)/)?.[1] ?? 0) : 0;
     const loneDuel = attacker?.passives?.find((passive) => passive.id === 'lone_duel');
@@ -281,8 +356,8 @@ export function applyActionEffect(action, lord, candidates, rng, attacker, guard
     const blockedRevive = effectsBefore.some((effect) => effect.id === 'no_resurrection');
     const hpAfter = action.effectKind === 'damage'
       ? Math.max(0, hpBefore - finalDamage - mercyDamage + redirectedDamage)
-      : isRevive && !blockedRevive
-        ? Math.min(target.maxHp, resolvedAmount)
+      : isRevive
+        ? (blockedRevive ? hpBefore : Math.min(target.maxHp, resolvedAmount))
       : action.effectKind === 'heal'
         ? Math.min(target.maxHp, hpBefore + resolvedAmount)
         : hpBefore;
@@ -300,10 +375,15 @@ export function applyActionEffect(action, lord, candidates, rng, attacker, guard
         id: status?.id ?? action.id,
         kind: action.effectKind === 'damage' ? (status?.id === 'stun' || status?.id === 'paralyze' ? 'control' : 'debuff') : action.effectKind,
         amount: resolvedAmount,
-        duration: action.duration ?? status?.duration ?? status?.ticks ?? Number(String(action.effect ?? '').match(/на\s*([0-9]+)\s*ход/i)?.[1] ?? null),
+        duration: action.duration ?? status?.duration ?? status?.ticks ?? Number(String(action.effect ?? '').match(/на\s*([0-9]+)\s*ход/i)?.[1] ?? (action.effectKind === 'control' ? 1 : null)),
         damagePerTurn: action.effectKind === 'damage' && status ? Math.max(1, Math.floor(resolution.amount * 0.2)) : 0,
         reflectPct: action.reflectPct ?? 0,
-        resistanceReduction
+        resistanceReduction,
+        ...(action.burnDot ? { stacks: Math.max(1, 1 + attackerBonuses.burnStackBonus) } : {}),
+        ...(action.battleSpiritBonus ? {
+          attackMultiplier: action.battleSpiritBonus.attackMultiplier,
+          minimumBattleSpirit: action.battleSpiritBonus.minimumBattleSpirit
+        } : {})
       }
       : null;
 
@@ -336,7 +416,7 @@ export function applyActionEffect(action, lord, candidates, rng, attacker, guard
     const lifesteal = action.effectKind === 'damage' ? (action.lifestealPct ?? passivePercent(attacker ?? {}, 'lifesteal')) : 0;
     const healedAttacker = attacker && lifesteal ? Math.min(attacker.maxHp, attacker.hp + finalDamage * lifesteal) - attacker.hp : 0;
     if (attacker && healedAttacker) attacker.hp += healedAttacker;
-    if (effect) target.effects = [...(target.effects ?? effectsBefore), effect];
+    if (effect) target.effects = mergeStatusEffect(target.effects ?? effectsBefore, effect, statusStacking(action, rawStatus));
     if (action.onKillSpread && target.hp === 0 && effect && target.position) {
       for (const neighbor of candidates.filter((candidate) => candidate.hp > 0 && candidate.position && gridDistance(candidate, target) === 1)) {
         neighbor.effects = [...(neighbor.effects ?? []), { ...effect }];
@@ -347,14 +427,37 @@ export function applyActionEffect(action, lord, candidates, rng, attacker, guard
     return { targetId: target.id, hpBefore, hpAfter: target.hp, effect, value: action.effectKind === 'damage' ? finalDamage : resolvedAmount, guardianId: guardian?.id ?? null, redirectedDamage, damage: finalDamage, mercyDamage, critical: damage?.critical ?? false, evaded: damage?.evaded ?? false, reflectedDamage, counterDamage: counter?.amount ?? 0, counterHealing, healedAttacker, manaBurn, revived: isRevive && !blockedRevive, repositioned: action.effectKind === 'reposition' || action.onHitEffect?.effectKind === 'reposition' };
   });
 
+  // Plate Breaker damages one unit, while its documented armor-break effect
+  // affects every unit in that target's front row.
+  if (action.onHitDebuff?.id === 'armor_break_aoe') {
+    const sourceChange = changes.find((change) => change.effect);
+    const sourceTarget = resolution.targets.find((target) => target.id === sourceChange?.targetId);
+    if (sourceChange?.effect && sourceTarget?.position) {
+      for (const target of candidates.filter((candidate) => candidate.hp > 0 && candidate.position?.row === sourceTarget.position.row)) {
+        target.effects = mergeStatusEffect(target.effects ?? [], { ...sourceChange.effect }, statusStacking(action, action.onHitDebuff));
+      }
+    }
+  }
+
   return { ...resolution, changes };
+}
+
+export const HEAL_USES_PER_BATTLE_BY_TIER = Object.freeze({ 1: 6, 2: 10, 3: 14, 4: 18 });
+
+export function getActionUsesPerBattle(action, unit) {
+  const explicitLimit = action.usesPerBattle ?? (action.cooldown === 'once_per_battle' ? 1 : undefined);
+  if (explicitLimit !== undefined) return explicitLimit;
+  if (action.effectKind !== 'heal') return undefined;
+  return HEAL_USES_PER_BATTLE_BY_TIER[unit.tier];
 }
 
 export function isActionUsable(action, unit, resource = unit) {
   const cooldown = unit.cooldowns?.[action.id] ?? 0;
+  const battleCooldown = unit.battleCooldowns?.[action.id] ?? 0;
   const uses = unit.actionUses?.[action.id] ?? 0;
-  const usesPerBattle = action.usesPerBattle ?? (action.cooldown === 'once_per_battle' ? 1 : undefined);
+  const usesPerBattle = getActionUsesPerBattle(action, unit);
   return cooldown <= 0
+    && battleCooldown <= 0
     && (usesPerBattle === undefined || uses < usesPerBattle)
     && (resource.mana ?? Infinity) >= (action.manaCost ?? 0)
     && (resource.necromancyIngredients ?? Infinity) >= (action.ingredientCost ?? 0);
@@ -468,7 +571,7 @@ export function beginTurn(unit) {
   const cooldowns = Object.fromEntries(Object.entries(unit.cooldowns ?? {}).map(([id, turns]) => [id, Math.max(0, turns - 1)]));
   const activeEffects = (unit.effects ?? []).map((effect) => ({ ...effect, duration: effect.duration === null ? null : effect.duration - 1 }))
     .filter((effect) => effect.duration === null || effect.duration >= 0);
-  const dotDamage = activeEffects.reduce((sum, effect) => sum + (effect.damagePerTurn ?? 0), 0);
+  const dotDamage = activeEffects.reduce((sum, effect) => sum + (effect.damagePerTurn ?? 0) * (effect.stacks ?? 1), 0);
   return {
     ...unit,
     hp: Math.min(unit.maxHp ?? Infinity, Math.max(0, unit.hp - dotDamage) + (unit.maxHp ?? 0) * (unit.steadyRegenPct ?? 0)),
@@ -479,16 +582,28 @@ export function beginTurn(unit) {
 }
 
 export function spendActionResources(unit, action) {
-  const usesPerBattle = action.usesPerBattle ?? (action.cooldown === 'once_per_battle' ? 1 : undefined);
+  const usesPerBattle = getActionUsesPerBattle(action, unit);
   return {
     ...unit,
     ...(unit.mana === undefined ? {} : { mana: unit.mana - (action.manaCost ?? 0) }),
     cooldowns: typeof action.cooldown === 'number'
       ? { ...(unit.cooldowns ?? {}), [action.id]: action.cooldown }
       : unit.cooldowns ?? {},
+    battleCooldowns: action.battleCooldown
+      ? { ...(unit.battleCooldowns ?? {}), [action.id]: action.battleCooldown }
+      : unit.battleCooldowns ?? {},
     actionUses: usesPerBattle === undefined
       ? unit.actionUses ?? {}
       : { ...(unit.actionUses ?? {}), [action.id]: (unit.actionUses?.[action.id] ?? 0) + 1 }
+  };
+}
+
+/** Decrements cross-battle cooldowns once, as a new battle starts. */
+export function advanceBattleCooldowns(unit) {
+  return {
+    ...unit,
+    battleCooldowns: Object.fromEntries(Object.entries(unit.battleCooldowns ?? {})
+      .map(([id, battles]) => [id, Math.max(0, battles - 1)]))
   };
 }
 
@@ -500,6 +615,8 @@ export function spendCrystalResources(crystal, action) {
   };
 }
 
-export function regenerateCrystal(crystal) {
-  return { ...crystal, mana: Math.min(crystal.manaMax, crystal.mana + crystal.manaRegen / 5) };
+export function regenerateCrystal(crystal, ticks = 1) {
+  // A mana tick is a quarter of a second. `manaRegen` is expressed per
+  // second, so four small additions always equal the displayed value.
+  return { ...crystal, mana: Math.min(crystal.manaMax, crystal.mana + crystal.manaRegen * ticks / 4) };
 }

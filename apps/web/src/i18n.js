@@ -179,7 +179,12 @@ const gameContent = {
       basic_shot: 'Shot', precise_shot: 'Precise Shot', bolt_shot: 'Bolt Shot', execution: 'Execution of the Wicked', double_shot: 'Double Shot', incendiary_bolt: 'Incendiary Bolt', volley: 'Volley', sword_strike: 'Sword Strike', bodyguard_shield: 'Bodyguard Shield', quick_strike: 'Quick Strike', banner_strike: 'Sword Strike', holy_strike: 'Consecrated Strike', staff_hit: 'Staff Strike', heal: 'Healing', battle_spirit_buff: "Spirit's Blessing", mass_heal: 'Mass Healing', revive: 'Resurrection', shield: 'Consecrated Shield', heavy_strike: 'Heavy Strike', hammer_smash: 'Hammer Swing', holy_smash: 'Consecrated Strike', ground_slam: 'Earthquake', seal_grave: 'Grave Seal', seal_all_graves: 'Seal of Eternal Rest', lightning_bolt: 'Thunder Discharge', chain_lightning: 'Chain Lightning', paralyze_bolt: 'Paralyzing Discharge', paralyze_field: 'Paralyzing Field', storm_ultimate: 'Wrath of the Storm', chain_lightning_dot: 'Chain Lightning', expose_weakness: 'Expose Weakness', silence: 'Sentence of Silence', interrogate: 'Interrogation', execute_caster: 'Punishment of the Sorcerer', mass_interrogate: 'Mass Interrogation', lance_strike: 'Lance Strike', trample: 'Trampling', cavalry_raid: 'Cavalry Raid', mobile_shield: 'Mobile Shield', holy_trample: 'Consecrated Trampling'
     },
     paths: { safe: 'Quiet Road', rich: 'Golden Road', risky: 'Dangerous Pass' },
-    enemyProfiles: { safe: 'Light detachment', rich: 'Medium detachment', risky: 'Heavy detachment' }
+    enemyProfiles: { safe: 'Light detachment', rich: 'Medium detachment', risky: 'Heavy detachment' },
+    enemyLords: {
+      enemy_lord_vanguard: 'Vanguard Captain',
+      enemy_lord_legionary: 'Legion Tribune',
+      enemy_lord_warlord: 'Pass Warlord'
+    }
   }
 };
 
@@ -198,6 +203,8 @@ const legacyEnglish = {
   'Імперія': 'Empire', 'Віра': 'Faith', 'АВТОБІЙ': 'AUTO-BATTLE', 'Раунд': 'Round', 'Рейдери': 'Raiders', 'Ворожий кристал': 'Enemy crystal', 'Повтор бою': 'Battle replay', 'Автобій триває': 'Auto-battle in progress', 'Подія': 'Event', 'Керування повтором бою': 'Replay controls', 'Крок': 'Step', 'Продовжити': 'Resume', 'Пауза': 'Pause', 'Ворожа армія Імперії': 'Enemy army', 'Підсумок сутички': 'Battle summary', 'Перемога': 'Victory', 'Поразка': 'Defeat', 'Відкрито для набору:': 'Unlocked for recruitment:', 'Фінальний стан бою': 'Final battle state', 'Отриманий досвід': 'Experience earned', 'Переглянути бій ще раз': 'Watch battle again', 'Продовжити похід': 'Continue campaign', 'Почати новий забіг': 'Start a new run', 'Скинути забіг': 'Reset run', 'без нагороди': 'no reward',
   'Витривалість': 'Vitality', 'Бойова сила': 'Battle power', 'Регенерація кристалу': 'Crystal regeneration', 'Сила кристалу': 'Crystal power', 'Лідерство': 'Leadership', 'Тактика': 'Tactics', 'Ближній бій': 'Melee', 'Дальній бій': 'Ranged', 'Заклинач': 'Caster', 'Шкода': 'Damage', 'Ціль: себе': 'Target: self', 'Найближча доступна': 'Nearest available', 'Найслабша (найменше HP)': 'Weakest (lowest HP)', 'Найнебезпечніша (загроза)': 'Most dangerous (threat)', 'Випадкова': 'Random'
 };
+
+legacyEnglish['Ворожа армія'] = 'Enemy army';
 
 const legacyUkrainian = new Map(Object.entries(legacyEnglish).map(([ukrainian, english]) => [english, ukrainian]));
 
@@ -268,6 +275,7 @@ export function localizeEnemyArmy(army, pathId) {
   return army ? {
     ...army,
     label: gameTranslation('enemyProfiles', pathId, army.label),
+    lord: army.lord ? { ...army.lord, name: gameTranslation('enemyLords', army.lord.id, army.lord.name) } : army.lord,
     units: army.units?.map(localizeUnit)
   } : army;
 }

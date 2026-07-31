@@ -10,6 +10,7 @@
     "dev": "npm run dev --workspace=@empire/web",
     "build": "npm run build --workspace=@empire/web",
     "test": "npm run test --workspace=@empire/game-core",
+    "test:combat": "npm run test:combat --workspace=@empire/game-core",
     "lint": "npm run lint --workspace=@empire/web"
   }
 }

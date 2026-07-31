@@ -1,10 +1,20 @@
-import { empireUnits, getUnit, units } from './catalog.js';
+import { getUnit, units } from './catalog.js';
+import { getRecruitmentCost } from './balance.js';
 import { addLordExperience, createLordProgress, experienceToNextLordLevel, getLord, getLordStarterUnitIds, LORD_ATTRIBUTE_UPGRADES, normalizeLordProgress } from './lords.js';
 
 const enemyProfiles = {
-  safe: { leadership: 4, growth: 1, maxUnits: 2, label: 'Легкий загін' },
-  rich: { leadership: 8, growth: 2, maxUnits: 4, label: 'Середній загін' },
-  risky: { leadership: 12, growth: 3, maxUnits: 6, label: 'Важкий загін' }
+  safe: {
+    leadership: 4, growth: 1, maxUnits: 2, label: 'Легкий загін',
+    commander: { id: 'enemy_lord_vanguard', name: 'Капітан авангарду', battlePower: 2, vitality: 2, crystalRegenSpeed: 6 }
+  },
+  rich: {
+    leadership: 8, growth: 2, maxUnits: 4, label: 'Середній загін',
+    commander: { id: 'enemy_lord_legionary', name: 'Легіонний трибун', battlePower: 3, vitality: 3, crystalRegenSpeed: 8 }
+  },
+  risky: {
+    leadership: 12, growth: 3, maxUnits: 6, label: 'Важкий загін',
+    commander: { id: 'enemy_lord_warlord', name: 'Воєначальник перевалу', battlePower: 4, vitality: 4, crystalRegenSpeed: 10 }
+  }
 };
 
 const rewardDefinitions = [
@@ -15,6 +25,28 @@ const rewardDefinitions = [
 ];
 
 export const HARD_BATTLE_VICTORIES_PER_UNIT_UNLOCK = 3;
+const ENEMY_TACTICS = 17;
+
+// This is deliberately a list of stable faction ids rather than a collection
+// of unit ids.  When a new faction receives combat-ready units in the
+// catalog, add its id here (or pass `enemyFactionIds` to generateEnemyArmy)
+// and its eligible units immediately participate in enemy compositions.
+// Unknown or not-yet-authored factions are simply empty, so they can be
+// prepared in configuration before their unit data ships.
+export const DEFAULT_ENEMY_FACTION_IDS = Object.freeze(['empire', 'necropolis']);
+
+/**
+ * Returns the deployment formation unlocked by a lord's tactics attribute.
+ * Columns are always the frontline width; rows extend toward the backline.
+ */
+export function getTacticsFormation(tactics) {
+  const value = Math.max(0, Number(tactics) || 0);
+  if (value <= 2) return { rows: 2, columns: 2 };
+  if (value <= 4) return { rows: 2, columns: 3 };
+  if (value <= 8) return { rows: 2, columns: 4 };
+  if (value <= 16) return { rows: 3, columns: 4 };
+  return { rows: 3, columns: 5 };
+}
 
 // Difficulty now advances by half a point per battle. Keep the defeat rollback
 // expressed in battles as well: a loss still removes roughly five battles of progress.
@@ -177,8 +209,8 @@ function createEnemyCompositions(candidates, leadershipBudget, maxUnits, limit =
   return compositions;
 }
 
-function fitsEnemyPlacement(occupied, footprint, position) {
-  if (position.row + footprint.rows > 3 || position.column + footprint.columns > 5) return false;
+function fitsEnemyPlacement(occupied, footprint, position, formation) {
+  if (position.row + footprint.rows > formation.rows || position.column + footprint.columns > formation.columns) return false;
   for (let row = position.row; row < position.row + footprint.rows; row += 1) {
     for (let column = position.column; column < position.column + footprint.columns; column += 1) {
       if (occupied.has(`${row}:${column}`)) return false;
@@ -187,12 +219,31 @@ function fitsEnemyPlacement(occupied, footprint, position) {
   return true;
 }
 
-function placeEnemyUnit(unit, occupied) {
+function isEnemyFrontliner(unit) {
+  return unit.role === 'melee';
+}
+
+function formationColumnOrder(seed, unit, columns) {
+  // A centered formation is easier to protect. The deterministic mirror keeps
+  // two otherwise identical enemy armies from always leaning to the left.
+  const identity = `${seed}:${unit.id}`.split('').reduce((sum, character) => sum + character.charCodeAt(0), 0);
+  const center = (columns - 1) / 2;
+  const mirrored = identity % 2 !== 0;
+  return Array.from({ length: columns }, (_, column) => column)
+    .sort((left, right) => Math.abs(left - center) - Math.abs(right - center)
+      || (mirrored ? right - left : left - right));
+}
+
+function placeEnemyUnit(unit, occupied, seed, formation) {
   const footprint = unit.gridFootprint ?? { rows: 1, columns: 1 };
-  for (let row = 0; row < 3; row += 1) {
-    for (let column = 0; column < 5; column += 1) {
+  // Melee troops claim the front line; ranged and support troops stay behind
+  // it. Rows are still tried in order so a packed army remains deployable.
+  const rows = Array.from({ length: formation.rows }, (_, row) => row);
+  if (!isEnemyFrontliner(unit)) rows.reverse();
+  for (const row of rows) {
+    for (const column of formationColumnOrder(seed, unit, formation.columns)) {
       const position = { row, column };
-      if (!fitsEnemyPlacement(occupied, footprint, position)) continue;
+      if (!fitsEnemyPlacement(occupied, footprint, position, formation)) continue;
       for (let occupiedRow = row; occupiedRow < row + footprint.rows; occupiedRow += 1) {
         for (let occupiedColumn = column; occupiedColumn < column + footprint.columns; occupiedColumn += 1) occupied.add(`${occupiedRow}:${occupiedColumn}`);
       }
@@ -202,40 +253,93 @@ function placeEnemyUnit(unit, occupied) {
   return null;
 }
 
-function canPlaceEnemyComposition(composition) {
+function createEnemyFormation(composition, seed, formation) {
   const occupied = new Set();
-  return composition.every((unit) => placeEnemyUnit(unit, occupied));
+  const placements = new Map();
+  const deploymentOrder = composition
+    .map((unit, index) => ({ unit, index }))
+    // Large frontliners reserve their legal space first. This avoids putting a
+    // cavalry footprint behind an archer just because it appeared later.
+    .sort((left, right) => Number(isEnemyFrontliner(right.unit)) - Number(isEnemyFrontliner(left.unit))
+      || ((right.unit.gridFootprint?.rows ?? 1) * (right.unit.gridFootprint?.columns ?? 1)) - ((left.unit.gridFootprint?.rows ?? 1) * (left.unit.gridFootprint?.columns ?? 1))
+      || left.index - right.index);
+  for (const { unit, index } of deploymentOrder) {
+    const position = placeEnemyUnit(unit, occupied, seed, formation);
+    if (!position) return null;
+    placements.set(index, position);
+  }
+  return composition.map((unit, index) => ({ ...unit, position: placements.get(index) }));
 }
 
-/** Створює армію Імперії без бонусів лорда для одного зі шляхів. */
-export function generateEnemyArmy({ pathId, difficulty = 1, seed = 1 }) {
+function canPlaceEnemyComposition(composition, formation) {
+  return Boolean(createEnemyFormation(composition, 1, formation));
+}
+
+function createEnemyLord(pathId, difficulty, leadershipUsed) {
+  const profile = enemyProfiles[pathId] ?? enemyProfiles.safe;
+  const level = Math.max(1, Math.ceil(Number(difficulty) || 1));
+  const scale = level - 1;
+  const commander = profile.commander;
+  const crystalVolume = 40 + leadershipUsed * 2 + scale * 5;
+  const crystalRegenSpeed = commander.crystalRegenSpeed + Math.ceil(leadershipUsed / 3) + scale * 2;
+  return {
+    id: commander.id,
+    name: commander.name,
+    level,
+    leadership: Math.max(leadershipUsed, getEnemyLeadershipBudget(pathId, difficulty)),
+    tactics: ENEMY_TACTICS,
+    battlePower: commander.battlePower + Math.floor(scale * 0.75),
+    vitality: commander.vitality + Math.floor(scale * 0.5),
+    crystalVolume,
+    crystalRegenSpeed,
+    primaryFaction: 'empire',
+    secondaryFactions: [],
+    signatureSkill: {
+      id: 'enemy_command',
+      name: 'Командна присутність',
+      summary: 'Підсилює загін характеристиками його командира.',
+      scalesWithLevel: true
+    }
+  };
+}
+
+/** Створює армію Імперії з командиром і рольовою бойовою формацією. */
+export function generateEnemyArmy({ pathId, difficulty = 1, seed = 1, enemyFactionIds = DEFAULT_ENEMY_FACTION_IDS }) {
   const profile = enemyProfiles[pathId] ?? enemyProfiles.safe;
   const leadershipBudget = getEnemyLeadershipBudget(pathId, difficulty);
   const maxTier = difficulty >= 7 ? 3 : difficulty >= 3 ? 2 : 1;
   const rng = createEnemyRng(seed);
-  const candidates = Array.from({ length: maxTier }, (_, index) => index + 1)
-    .flatMap((tier) => {
-      const units = getEmpireUnitsByTier(tier);
-      return units;
-    });
+  const candidates = getEnemyPoolUnits(enemyFactionIds, maxTier);
+  const formation = getTacticsFormation(ENEMY_TACTICS);
   const compositions = createEnemyCompositions(shuffleEnemyCandidates(candidates, rng), leadershipBudget, profile.maxUnits)
-    .filter(canPlaceEnemyComposition);
+    .filter((composition) => canPlaceEnemyComposition(composition, formation));
   const selectedComposition = compositions[Math.floor(rng() * compositions.length)] ?? [];
   const army = selectedComposition.map((unit, index) => ({ ...unit, id: `enemy-${unit.id}-${index + 1}`, unitId: unit.id }));
-  const occupied = new Set();
-  const units = army.map((unit) => ({ ...unit, position: placeEnemyUnit(unit, occupied) })).filter((unit) => unit.position);
+  const units = createEnemyFormation(army, seed, formation) ?? [];
   const leadershipUsed = units.reduce((total, unit) => total + unit.combat.leadershipCost, 0);
-  // The enemy crystal grows with the actual force fielded, not just the chosen path.
-  // This keeps mana skills viable as stronger compositions unlock more casters.
+  const lord = createEnemyLord(pathId, difficulty, leadershipUsed);
+  // The commander owns the enemy crystal, so his profile is the single source
+  // for both the unit formulas and the shared mana pool in battle.
   const crystal = {
-    manaMax: 40 + leadershipUsed * 2 + (difficulty - 1) * 5,
-    manaRegen: 6 + Math.ceil(leadershipUsed / 3) + (difficulty - 1) * 2
+    manaMax: lord.crystalVolume,
+    manaRegen: lord.crystalRegenSpeed / 5
   };
-  return { label: profile.label, leadershipBudget, leadershipUsed, crystal, units };
+  return { label: profile.label, leadershipBudget, leadershipUsed, lord, crystal, formation, units };
 }
 
-function getEmpireUnitsByTier(tier) {
-  return empireUnits.filter((unit) => unit.tier === tier);
+/**
+ * Resolves a faction-based enemy pool against the complete unit catalog.
+ * Keeping this generic means the generator does not need an update for every
+ * new faction: only its data and an id in the pool are required.
+ */
+export function getEnemyPoolUnits(factionIds = DEFAULT_ENEMY_FACTION_IDS, maxTier = 4) {
+  const enabledFactionIds = new Set(
+    (Array.isArray(factionIds) ? factionIds : DEFAULT_ENEMY_FACTION_IDS)
+      .filter((factionId) => typeof factionId === 'string' && factionId.length > 0)
+  );
+  return units.filter((unit) => enabledFactionIds.has(unit.faction)
+    && unit.tier <= maxTier
+    && unit.combat);
 }
 
 /**
@@ -343,7 +447,7 @@ export function recruitUnit(run, unitId) {
   if (run.phase !== 'hub') return run;
   const unit = getUnit(unitId);
   if (!unit?.combat || !getUnlockedUnitIds(run).includes(unitId)) return run;
-  const cost = unit.combat.leadershipCost;
+  const cost = getRecruitmentCost(unit);
   // Leadership determines the force that can be fielded, rather than the
   // number of units a lord may keep in reserve. Recruitment is limited by
   // gold only; deployment applies the leadership budget before a battle.
@@ -430,12 +534,17 @@ export function choosePath(run, path) {
   return { ...run, phase: 'battle', selectedPath: path, lastUnlockedUnitId: null };
 }
 
-export function finishBattle(run, { victory, army = run.army, battleExperienceReward = 0, participatedInstanceIds = army.map((member) => member.instanceId), necromancyIngredients = run.necromancyIngredients ?? 0, defeatedEnemyCount = 0, maxHpByInstance = {} }) {
-  const nextDifficulty = victory
+export function finishBattle(run, { victory, outcome = victory ? 'victory' : 'defeat', army = run.army, battleExperienceReward = 0, participatedInstanceIds = army.map((member) => member.instanceId), necromancyIngredients = run.necromancyIngredients ?? 0, defeatedEnemyCount = 0, maxHpByInstance = {} }) {
+  // The simulator may end at the round cap with both armies alive.  Keep that
+  // draw distinct from a defeat: it preserves the battle state and earned
+  // kill experience, but neither grants path rewards nor penalizes the run.
+  const isVictory = outcome === 'victory';
+  const isDefeat = outcome === 'defeat';
+  const nextDifficulty = isVictory
     ? run.difficulty + DIFFICULTY_GAIN_PER_VICTORY
-    : Math.max(1, run.difficulty - DIFFICULTY_LOSS_ON_DEFEAT);
-  const lives = victory ? run.lives : run.lives - 1;
-  const rewards = victory ? run.selectedPath ?? {} : {};
+    : isDefeat ? Math.max(1, run.difficulty - DIFFICULTY_LOSS_ON_DEFEAT) : run.difficulty;
+  const lives = isDefeat ? run.lives - 1 : run.lives;
+  const rewards = isVictory ? run.selectedPath ?? {} : {};
   const earnedBattleExperience = Math.max(0, Number(battleExperienceReward) || 0);
   const participants = new Set(participatedInstanceIds);
   const survivors = army.filter((member) => participants.has(member.instanceId) && (member.hp === null || member.hp === undefined || Number(member.hp) > 0));
@@ -456,10 +565,10 @@ export function finishBattle(run, { victory, army = run.army, battleExperienceRe
   });
   const lordExperienceReward = earnedBattleExperience + (rewards.lordExperienceReward ?? 0);
   const experiencedLordProgress = addLordExperience(run.lordProgress, lordExperienceReward);
-  const lordProgress = victory
+  const lordProgress = isVictory
     ? { ...experiencedLordProgress, skillPoints: experiencedLordProgress.skillPoints + (rewards.skillPointReward ?? 0) }
     : experiencedLordProgress;
-  const isHardBattleVictory = victory && rewards.id === 'risky';
+  const isHardBattleVictory = isVictory && rewards.id === 'risky';
   const hardBattleVictories = Math.max(0, Number(run.hardBattleVictories) || 0) + (isHardBattleVictory ? 1 : 0);
   const unlockedUnitIds = getUnlockedUnitIds(run);
   const lastUnlockedUnitId = isHardBattleVictory
@@ -479,13 +588,13 @@ export function finishBattle(run, { victory, army = run.army, battleExperienceRe
     ...run,
     lives,
     difficulty: nextDifficulty,
-    gold: victory ? run.gold + (rewards.goldReward ?? 0) + run.mines : run.gold,
+    gold: isVictory ? run.gold + (rewards.goldReward ?? 0) + run.mines : run.gold,
     economicLimit: run.economicLimit + (rewards.economicLimitReward ?? 0),
     mines: run.mines + (rewards.mineReward ?? 0),
     // A fallen ally becomes an ingredient only when the player explicitly
     // disposes of that body in the reserve. Enemy victories retain their
     // existing battle reward here.
-    necromancyIngredients: Math.max(0, Number(necromancyIngredients) || 0) + (victory ? Math.max(0, Number(defeatedEnemyCount) || 0) : 0),
+    necromancyIngredients: Math.max(0, Number(necromancyIngredients) || 0) + (isVictory ? Math.max(0, Number(defeatedEnemyCount) || 0) : 0),
     unlockedUnitIds: lastUnlockedUnitId ? [...unlockedUnitIds, lastUnlockedUnitId] : unlockedUnitIds,
     hardBattleVictories,
     lastUnlockedUnitId,

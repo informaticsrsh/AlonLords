@@ -41,6 +41,7 @@
       },
       "attackSpeed": 8,
       "leadershipCost": 2,
+      "recruitmentCost": 6,
       "expToUpgrade": 100,
       "expRewardOnKill": 40,
       "actions": [
@@ -1210,6 +1211,7 @@
       },
       "attackSpeed": 5,
       "leadershipCost": 1,
+      "recruitmentCost": 5,
       "expToUpgrade": 100,
       "expRewardOnKill": 20,
       "actions": [
@@ -2330,6 +2332,7 @@
       },
       "attackSpeed": 3,
       "leadershipCost": 6,
+      "recruitmentCost": 12,
       "expToUpgrade": 100,
       "expRewardOnKill": 120,
       "actions": [
@@ -3124,7 +3127,7 @@
         "multiplier": 20.25
       },
       "attackSpeed": 3,
-      "leadershipCost": 18,
+      "leadershipCost": 15,
       "expToUpgrade": null,
       "expRewardOnKill": 360,
       "actions": [
@@ -3228,7 +3231,7 @@
         "multiplier": 20.25
       },
       "attackSpeed": 3,
-      "leadershipCost": 17,
+      "leadershipCost": 15,
       "expToUpgrade": null,
       "expRewardOnKill": 340,
       "actions": [
@@ -3351,7 +3354,7 @@
         "multiplier": 20.25
       },
       "attackSpeed": 4,
-      "leadershipCost": 19,
+      "leadershipCost": 16,
       "expToUpgrade": null,
       "expRewardOnKill": 350,
       "actions": [
@@ -3473,7 +3476,7 @@
         "multiplier": 20.25
       },
       "attackSpeed": 5,
-      "leadershipCost": 18,
+      "leadershipCost": 15,
       "expToUpgrade": null,
       "expRewardOnKill": 350,
       "actions": [
@@ -3577,6 +3580,7 @@
       },
       "attackSpeed": 6,
       "leadershipCost": 5,
+      "recruitmentCost": 10,
       "expToUpgrade": 100,
       "expRewardOnKill": 100,
       "actions": [
@@ -4260,7 +4264,7 @@
         "multiplier": 10.120000000000005
       },
       "attackSpeed": 6,
-      "leadershipCost": 17,
+      "leadershipCost": 15,
       "expToUpgrade": null,
       "expRewardOnKill": 330,
       "actions": [
@@ -4379,7 +4383,7 @@
         "multiplier": 13.5
       },
       "attackSpeed": 6,
-      "leadershipCost": 18,
+      "leadershipCost": 16,
       "expToUpgrade": null,
       "expRewardOnKill": 340,
       "actions": [
@@ -4495,6 +4499,25 @@
       "expToUpgrade": null,
       "expRewardOnKill": 310,
       "actions": [
+        {
+          "id": "plague_touch",
+          "name": "Чумний дотик",
+          "type": "poison",
+          "effectKind": "damage",
+          "rangeType": "ranged",
+          "targetRule": {
+            "side": "enemy",
+            "selection": "nearest",
+            "count": 1
+          },
+          "cooldown": null,
+          "manaCost": null,
+          "formula": {
+            "base": 6.7,
+            "lordStat": "battlePower",
+            "multiplier": 0.67
+          }
+        },
         {
           "id": "world_plague",
           "name": "Світова чума",
@@ -4654,6 +4677,7 @@
       },
       "attackSpeed": 5,
       "leadershipCost": 4,
+      "recruitmentCost": 8,
       "expToUpgrade": 100,
       "expRewardOnKill": 80,
       "actions": [
@@ -5871,6 +5895,7 @@
       },
       "attackSpeed": 7,
       "leadershipCost": 6,
+      "recruitmentCost": 12,
       "expToUpgrade": 100,
       "expRewardOnKill": 120,
       "actions": [
@@ -6505,7 +6530,7 @@
         "multiplier": 30.379999999999995
       },
       "attackSpeed": 7,
-      "leadershipCost": 17,
+      "leadershipCost": 14,
       "expToUpgrade": null,
       "expRewardOnKill": 340,
       "actions": [
@@ -6593,7 +6618,7 @@
         "multiplier": 30.379999999999995
       },
       "attackSpeed": 7,
-      "leadershipCost": 17,
+      "leadershipCost": 14,
       "expToUpgrade": null,
       "expRewardOnKill": 340,
       "actions": [
@@ -6676,7 +6701,7 @@
         "multiplier": 30.379999999999995
       },
       "attackSpeed": 7,
-      "leadershipCost": 18,
+      "leadershipCost": 15,
       "expToUpgrade": null,
       "expRewardOnKill": 350,
       "actions": [
@@ -6792,7 +6817,7 @@
         "multiplier": 30.379999999999995
       },
       "attackSpeed": 7,
-      "leadershipCost": 18,
+      "leadershipCost": 15,
       "expToUpgrade": null,
       "expRewardOnKill": 350,
       "actions": [
@@ -6882,6 +6907,7 @@
       },
       "attackSpeed": 4,
       "leadershipCost": 3,
+      "recruitmentCost": 7,
       "expToUpgrade": 100,
       "expRewardOnKill": 60,
       "actions": [
@@ -8084,6 +8110,7 @@
       },
       "attackSpeed": 6,
       "leadershipCost": 1,
+      "recruitmentCost": 4,
       "expToUpgrade": 100,
       "expRewardOnKill": 10,
       "actions": [

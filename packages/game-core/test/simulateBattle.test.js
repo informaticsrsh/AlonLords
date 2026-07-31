@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addLordExperience, applyActionEffect, applyBattleAuras, beginTurn, calculateDamage, canPlaceUnit, choosePath, createGrid, createPaths, createRun, createUnitInstance, discardDeadUnit, empireUnits, evaluateFormula, evolveUnit, expandAreaTargets, finishBattle, generateEnemyArmy, getAccessibleTargets, getBattleLordStats, getEmpireLord, getEmpireUnit, getEvolutionRequirements, getLord, getLordSkillEffects, getRecruitableUnits, getRunLord, getUnit, getUnitExperienceCap, getUnitExperienceMultiplier, getUnitUnlockProgress, healUnit, isActionUsable, moveUnit, necropolisUnits, placeUnit, recruitUnit, resolveAction, reviveUnit, selectAutomaticAction, simulateBattle, simulateBattleSeries, spendActionResources, spendLordAttributePoint, unitsByFaction } from '../src/index.js';
+import { addLordExperience, applyActionEffect, applyBattleAuras, beginTurn, calculateDamage, canPlaceUnit, choosePath, createGrid, createPaths, createRun, createUnitInstance, discardDeadUnit, empireUnits, evaluateFormula, evolveUnit, expandAreaTargets, finishBattle, generateEnemyArmy, getAccessibleTargets, getBattleLordStats, getEnemyPoolUnits, getEmpireLord, getEmpireUnit, getEvolutionRequirements, getLord, getLordSkillEffects, getRecruitableUnits, getRunLord, getTacticsFormation, getUnit, getUnitExperienceCap, getUnitExperienceMultiplier, getUnitUnlockProgress, healUnit, isActionUsable, moveUnit, necropolisUnits, placeUnit, recruitUnit, regenerateCrystal, resolveAction, reviveUnit, selectAutomaticAction, selectTargets, simulateBattle, simulateBattleSeries, spendActionResources, spendLordAttributePoint, unitsByFaction, validateCombatCatalog } from '../src/index.js';
 
 const allies = [
   { id: 'guard', maxHp: 24, attack: 7, critChance: 0.2 }
@@ -19,6 +19,38 @@ describe('simulateBattle', () => {
     simulateBattle({ allies, enemies, seed: 42 });
     expect(allies[0]).not.toHaveProperty('hp');
     expect(enemies[0]).not.toHaveProperty('hp');
+  });
+
+  it('schedules more actions for a unit with a shorter action interval', () => {
+    const battle = simulateBattle({
+      allies: [{ id: 'fast', maxHp: 1000, attack: 1, attackSpeed: 2 }],
+      enemies: [{ id: 'slow', maxHp: 1000, attack: 1, attackSpeed: 10 }],
+      maxRounds: 3
+    });
+
+    const actionsByUnit = Object.groupBy(battle.events.filter((event) => event.type === 'attack'), (event) => event.attackerId);
+    expect(actionsByUnit.fast).toHaveLength(6);
+    expect(actionsByUnit.slow).toHaveLength(2);
+  });
+
+  it('applies Henrik faith as a separate modifier to the next action interval', () => {
+    const faithBuff = {
+      id: 'battle_spirit_buff', effectKind: 'buff', type: 'holy', rangeType: 'ranged',
+      formula: { base: 40, lordStat: 'battlePower', multiplier: 0 }, targetRule: { side: 'self', selection: 'self', count: 1 }
+    };
+    const henrik = { ...getLord('empire_lord_henrik'), level: 1, crystalRegenSpeed: 0 };
+    const battle = simulateBattle({
+      allies: [{ id: 'faithful', faction: 'empire', maxHp: 100, actions: [faithBuff], attackSpeed: 4 }],
+      enemies: [{ id: 'target', maxHp: 100 }], lord: henrik, maxRounds: 1
+    });
+
+    expect(battle.events.filter((event) => event.attackerId === 'faithful' && event.actionId === 'battle_spirit_buff')).toHaveLength(2);
+  });
+
+  it('regenerates the displayed mana-per-second value through four fractional ticks', () => {
+    const crystal = { mana: 0, manaMax: 10, manaRegen: 2 };
+    expect(regenerateCrystal(crystal).mana).toBe(0.5);
+    expect(regenerateCrystal(crystal, 4).mana).toBe(2);
   });
 
   it('reports deterministic aggregate results for balance simulations', () => {
@@ -48,7 +80,8 @@ describe('simulateBattle', () => {
 
     const battle = simulateBattle({ allies: battleAllies, enemies: battleEnemies, lord: playerLord, enemyCrystal: enemyArmy.crystal, seed: 8 });
 
-    expect(enemyArmy.units.map((unit) => unit.unitId)).toEqual(['empire_silent_t1', 'empire_silent_t1', 'empire_infantry_t1']);
+    expect(enemyArmy.units).not.toHaveLength(0);
+    expect(enemyArmy.units.every((unit) => ['empire', 'necropolis'].includes(unit.faction))).toBe(true);
     expect([...battle.allies, ...battle.enemies].every((unit) => Number.isFinite(unit.hp) && Number.isFinite(unit.maxHp))).toBe(true);
     expect(battle.events.filter((event) => event.hpBefore !== undefined || event.hpAfter !== undefined)
       .every((event) => Number.isFinite(event.hpBefore) && Number.isFinite(event.hpAfter))).toBe(true);
@@ -86,6 +119,7 @@ describe('Empire unit catalog', () => {
     for (const unit of [...empireUnits, ...necropolisUnits]) {
       const instance = createUnitInstance(unit, lord);
       expect(Number.isFinite(instance.maxHp), `${unit.id} HP formula`).toBe(true);
+      expect(instance.attackSpeed, `${unit.id} action speed`).toBe(unit.combat.attackSpeed);
       for (const action of unit.combat.actions) {
         expect(Number.isFinite(evaluateFormula(action.formula, lord)), `${unit.id}/${action.id} action formula`).toBe(true);
       }
@@ -220,14 +254,14 @@ describe('Empire unit catalog', () => {
     expect(getAccessibleTargets(targets, attacker, 'ranged')).toHaveLength(3);
   });
 
-  it('prioritizes opposing cells before expanding across each enemy row for melee attacks', () => {
+  it('does not let melee attacks pass a non-adjacent frontline target', () => {
     const attacker = { position: { row: 2, column: 1 } };
     const targets = [
       { id: 'front-far', hp: 10, position: { row: 0, column: 4 } },
       { id: 'second-row-opposite', hp: 10, position: { row: 1, column: 1 } }
     ];
 
-    expect(getAccessibleTargets(targets, attacker, 'melee').map((unit) => unit.id)).toEqual(['front-far']);
+    expect(getAccessibleTargets(targets, attacker, 'melee')).toEqual([]);
 
     targets[0].hp = 0;
     expect(getAccessibleTargets(targets, attacker, 'melee').map((unit) => unit.id)).toEqual(['second-row-opposite']);
@@ -416,6 +450,26 @@ describe('Empire unit catalog', () => {
     expect(archer.maxHp).toBe(36);
     expect(result.events[0]).toMatchObject({ actionId: 'basic_shot', amount: 11, damageType: 'physical', effectsAfter: [] });
   });
+
+  it('reports only the effective healing when a spell would exceed maximum HP', () => {
+    const heal = {
+      id: 'heal', type: 'holy', effectKind: 'heal', rangeType: 'ranged',
+      formula: { base: 55, lordStat: 'battlePower', multiplier: 0 },
+      targetRule: { side: 'ally', selection: 'lowest_hp', count: 1 }
+    };
+    const result = simulateBattle({
+      allies: [
+        { id: 'priest', hp: 30, maxHp: 30, actions: [heal] },
+        { id: 'archer', hp: 8, maxHp: 30, actions: [] }
+      ],
+      enemies: [{ id: 'enemy', hp: 100, maxHp: 100, actions: [] }],
+      maxRounds: 1
+    });
+
+    expect(result.events.find((event) => event.actionId === 'heal')).toMatchObject({
+      type: 'heal', targetId: 'archer', hpBefore: 8, hpAfter: 30, amount: 22
+    });
+  });
 });
 
 describe('Necropolis foundation', () => {
@@ -505,7 +559,7 @@ describe('Necropolis foundation', () => {
     let run = createRun({ lordId: 'necro_lord_korvin', seed: 1 });
     const originalGold = run.gold;
     run = recruitUnit(run, 'necro_zombie_t1_leper');
-    expect(run).toMatchObject({ gold: originalGold, necromancyIngredients: 8 });
+    expect(run).toMatchObject({ gold: originalGold, necromancyIngredients: 4 });
     const member = { ...run.army[0], exp: 100 };
     const evolved = evolveUnit({ ...run, necromancyIngredients: 20, army: [member] }, member.instanceId, 'necro_zombie_t2_rotten');
     expect(evolved).toMatchObject({ necromancyIngredients: 10, army: [{ unitId: 'necro_zombie_t2_rotten', raceType: 'undead' }] });
@@ -559,6 +613,18 @@ describe('Necropolis foundation', () => {
 });
 
 describe('run loop', () => {
+  it('unlocks the documented deployment formation at every tactics threshold', () => {
+    expect(getTacticsFormation(0)).toEqual({ rows: 2, columns: 2 });
+    expect(getTacticsFormation(2)).toEqual({ rows: 2, columns: 2 });
+    expect(getTacticsFormation(3)).toEqual({ rows: 2, columns: 3 });
+    expect(getTacticsFormation(4)).toEqual({ rows: 2, columns: 3 });
+    expect(getTacticsFormation(5)).toEqual({ rows: 2, columns: 4 });
+    expect(getTacticsFormation(8)).toEqual({ rows: 2, columns: 4 });
+    expect(getTacticsFormation(9)).toEqual({ rows: 3, columns: 4 });
+    expect(getTacticsFormation(16)).toEqual({ rows: 3, columns: 4 });
+    expect(getTacticsFormation(17)).toEqual({ rows: 3, columns: 5 });
+  });
+
   it('levels a lord, awards three skill points, and spends them on base attributes', () => {
     const progressed = addLordExperience({ level: 1, experience: 45, skillPoints: 0 }, 10);
     expect(progressed).toMatchObject({ level: 2, experience: 5, skillPoints: 3, attributes: { battlePower: 0 } });
@@ -680,6 +746,13 @@ describe('run loop', () => {
     expect(afterVictory.difficulty).toBe(1.5);
     expect(afterFiveVictories.difficulty).toBe(3.5);
     expect(afterDefeat.difficulty).toBe(1);
+  });
+
+  it('preserves lives and difficulty when a battle reaches the round limit in a draw', () => {
+    const run = { ...createRun(), phase: 'battle', lives: 2, difficulty: 3, selectedPath: { id: 'risky', goldReward: 50 } };
+    const completed = finishBattle(run, { outcome: 'draw' });
+
+    expect(completed).toMatchObject({ phase: 'hub', lives: 2, difficulty: 3, gold: run.gold });
   });
 
   it('limits recruitment to each lord’s starting roster', () => {
@@ -804,7 +877,7 @@ describe('run loop', () => {
     expect(result.changes[0].mercyDamage).toBeCloseTo(1.7);
   });
 
-  it('creates reproducible Empire enemy armies within a growing leadership budget', () => {
+  it('creates reproducible multi-faction enemy armies within a growing leadership budget', () => {
     const safe = generateEnemyArmy({ pathId: 'safe', difficulty: 1, seed: 42 });
     const risky = generateEnemyArmy({ pathId: 'risky', difficulty: 3, seed: 42 });
 
@@ -813,9 +886,13 @@ describe('run loop', () => {
     expect(safe.leadershipUsed).toBe(4);
     expect(risky.leadershipBudget).toBe(18);
     expect(risky.leadershipUsed).toBe(risky.leadershipBudget);
-    expect(safe.crystal).toMatchObject({ manaMax: 48, manaRegen: 8 });
+    expect(safe.crystal).toMatchObject({ manaMax: 48, manaRegen: 1.6 });
     expect(risky.crystal.manaMax).toBeGreaterThan(safe.crystal.manaMax);
     expect(risky.crystal.manaRegen).toBeGreaterThan(safe.crystal.manaRegen);
+    expect(safe.lord).toMatchObject({ id: 'enemy_lord_vanguard', level: 1, battlePower: 2, vitality: 2 });
+    expect(risky.lord).toMatchObject({ id: 'enemy_lord_warlord', level: 3 });
+    expect(risky.lord.battlePower).toBeGreaterThan(safe.lord.battlePower);
+    expect(risky.crystal).toMatchObject({ manaMax: risky.lord.crystalVolume, manaRegen: risky.lord.crystalRegenSpeed / 5 });
     const repeats = risky.units.reduce((counts, unit) => counts.set(unit.unitId, (counts.get(unit.unitId) ?? 0) + 1), new Map());
     expect(Math.max(...repeats.values())).toBeLessThanOrEqual(2);
     expect(new Set(risky.units.map((unit) => `${unit.position.row}:${unit.position.column}`)).size).toBe(risky.units.length);
@@ -824,6 +901,31 @@ describe('run loop', () => {
       generateEnemyArmy({ pathId: 'risky', difficulty: 3, seed }).units.map((unit) => unit.unitId).sort().join(',')
     )));
     expect(compositions.size).toBeGreaterThan(1);
+
+    const generatedFactions = new Set(Array.from({ length: 100 }, (_, seed) => (
+      generateEnemyArmy({ pathId: 'risky', difficulty: 3, seed }).units.map((unit) => unit.faction)
+    )).flat());
+    expect(generatedFactions).toEqual(new Set(['empire', 'necropolis']));
+
+    // Future factions use the same API: once their combat units are in the
+    // catalog, adding the faction id to this pool is all the generator needs.
+    const necropolisOnly = generateEnemyArmy({ pathId: 'safe', difficulty: 1, seed: 42, enemyFactionIds: ['necropolis', 'future_faction'] });
+    expect(getEnemyPoolUnits(['necropolis', 'future_faction']).every((unit) => unit.faction === 'necropolis')).toBe(true);
+    expect(necropolisOnly.units.every((unit) => unit.faction === 'necropolis')).toBe(true);
+
+    const formations = Array.from({ length: 20 }, (_, seed) => generateEnemyArmy({ pathId: 'risky', difficulty: 3, seed }));
+    expect(formations.some((army) => army.units.some((unit) => unit.role === 'melee') && army.units.some((unit) => unit.role !== 'melee'))).toBe(true);
+    for (const army of formations) {
+      const occupiedCells = [];
+      for (const unit of army.units) {
+        const footprint = unit.gridFootprint ?? { rows: 1, columns: 1 };
+        for (let row = unit.position.row; row < unit.position.row + footprint.rows; row += 1) {
+          for (let column = unit.position.column; column < unit.position.column + footprint.columns; column += 1) occupiedCells.push(`${row}:${column}`);
+        }
+        if (unit.role !== 'melee') expect(unit.position.row).toBeGreaterThan(0);
+      }
+      expect(new Set(occupiedCells).size).toBe(occupiedCells.length);
+    }
   });
 
   it('spends a supplied enemy crystal on enemy skills', () => {
@@ -838,5 +940,65 @@ describe('run loop', () => {
 
     expect(result.events).toContainEqual(expect.objectContaining({ attackerId: 'enemy', actionId: 'enemy_spell', damageType: 'lightning' }));
     expect(result.enemyCrystal.mana).toBe(0);
+  });
+
+  it('records death triggers for reflected damage, counters, and damage over time', () => {
+    const lastRites = {
+      id: 'last_rites',
+      lastRites: { resistanceBonus: 0.15, resistanceTypes: ['physical'], duration: 3 }
+    };
+    const lethalStrike = { id: 'lethal_strike', type: 'physical', effectKind: 'damage', rangeType: 'melee', formula: { base: 20, lordStat: 'battlePower', multiplier: 0 }, targetRule: { side: 'enemy', selection: 'nearest', count: 1 } };
+    const reflected = simulateBattle({
+      maxRounds: 1,
+      allies: [
+        { id: 'striker', hp: 10, maxHp: 10, attackSpeed: 1, actions: [lethalStrike], tactics: { actionPriority: ['lethal_strike'] } },
+        { id: 'rites', hp: 20, maxHp: 20, attackSpeed: 100, passives: [lastRites], actions: [] }
+      ],
+      enemies: [{ id: 'mirror', hp: 100, maxHp: 100, attackSpeed: 100, passives: [{ id: 'heavy_plate', effect: 'reflect 100%' }], actions: [] }]
+    });
+    expect(reflected.events).toContainEqual(expect.objectContaining({ type: 'reflect', targetId: 'striker', amount: 20 }));
+    expect(reflected.events).toContainEqual(expect.objectContaining({ type: 'death', unitId: 'striker' }));
+    expect(reflected.events).toContainEqual(expect.objectContaining({ type: 'lastRites', sourceId: 'rites', fallenId: 'striker' }));
+
+    const countered = simulateBattle({
+      maxRounds: 1,
+      allies: [{ id: 'attacker', hp: 5, maxHp: 5, attackSpeed: 1, actions: [lethalStrike], tactics: { actionPriority: ['lethal_strike'] } }],
+      enemies: [{ id: 'counter', hp: 100, maxHp: 100, attackSpeed: 100, lord: { battlePower: 0 }, passives: [{ id: 'counter_attack', formula: { base: 10, lordStat: 'battlePower', multiplier: 0 } }], actions: [] }]
+    });
+    expect(countered.events).toContainEqual(expect.objectContaining({ type: 'counter', targetId: 'attacker', amount: 10 }));
+    expect(countered.events).toContainEqual(expect.objectContaining({ type: 'death', unitId: 'attacker' }));
+
+    const dotted = simulateBattle({
+      maxRounds: 1,
+      allies: [{ id: 'ally', hp: 100, maxHp: 100, attackSpeed: 100, actions: [] }],
+      enemies: [
+        { id: 'doomed', hp: 5, maxHp: 5, attackSpeed: 1, effects: [{ id: 'burn', kind: 'debuff', duration: 1, damagePerTurn: 5 }], actions: [] },
+        { id: 'enemy-rites', hp: 20, maxHp: 20, attackSpeed: 100, passives: [lastRites], actions: [] }
+      ]
+    });
+    expect(dotted.events).toContainEqual(expect.objectContaining({ type: 'death', unitId: 'doomed' }));
+    expect(dotted.events).toContainEqual(expect.objectContaining({ type: 'lastRites', sourceId: 'enemy-rites', fallenId: 'doomed' }));
+  });
+
+  it('persists a two-battle action cooldown through consecutive simulated battles', () => {
+    const ultimate = { id: 'ultimate', type: 'holy', effectKind: 'damage', rangeType: 'ranged', formula: { base: 1, lordStat: 'battlePower', multiplier: 0 }, targetRule: { side: 'enemy', selection: 'nearest', count: 1 }, manaCost: 0, battleCooldown: 2 };
+    const caster = { id: 'caster', hp: 100, maxHp: 100, actions: [ultimate], tactics: { actionPriority: ['ultimate'] }, battleCooldowns: { ultimate: 2 } };
+    const opponent = { id: 'opponent', hp: 100, maxHp: 100, actions: [] };
+    const secondBattle = simulateBattle({ allies: [caster], enemies: [opponent], maxRounds: 1 });
+    const thirdBattle = simulateBattle({ allies: secondBattle.allies, enemies: [opponent], maxRounds: 1 });
+
+    expect(secondBattle.allies[0].battleCooldowns).toMatchObject({ ultimate: 1 });
+    expect(secondBattle.events.some((event) => event.actionId === 'ultimate')).toBe(false);
+    expect(thirdBattle.events).toContainEqual(expect.objectContaining({ attackerId: 'caster', actionId: 'ultimate' }));
+  });
+
+  it('uses deterministic sampling without duplicate random targets and rejects unknown catalog fields', () => {
+    const targets = [{ id: 'one', hp: 10 }, { id: 'two', hp: 10 }, { id: 'three', hp: 10 }];
+    const draws = [0.75, 0];
+    expect(selectTargets(targets, { selection: 'random', count: 2 }, () => draws.shift())).toEqual([targets[2], targets[1]]);
+    expect(validateCombatCatalog([{ id: 'fixture', combat: { actions: [{ id: 'bad_action', unknownMechanic: true, targetRule: {} }], passives: [{ id: 'bad_passive', undocumented: true }] } }])).toEqual([
+      "fixture/bad_action: unsupported action field 'unknownMechanic'",
+      "fixture/bad_passive: unsupported passive field 'undocumented'"
+    ]);
   });
 });
