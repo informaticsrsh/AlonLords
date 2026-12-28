@@ -16,6 +16,9 @@ const messages = {
       newGame: 'Нова гра',
       continueRun: 'Продовжити забіг',
       settings: 'Налаштування',
+      showcase: 'Показовий бій',
+      leaveShowcase: 'До меню',
+      watchAgain: 'Ще раз',
       currentSeed: 'Seed поточного забігу: {seed}'
     },
     faction: {
@@ -91,6 +94,9 @@ const messages = {
       newGame: 'New game',
       continueRun: 'Continue run',
       settings: 'Settings',
+      showcase: 'Exhibition battle',
+      leaveShowcase: 'Menu',
+      watchAgain: 'Replay',
       currentSeed: 'Current run seed: {seed}'
     },
     faction: {
@@ -158,7 +164,19 @@ const messages = {
 // Game definitions keep stable ids; language-specific display data lives here
 // so simulation, save files, and balance data never depend on a locale.
 const gameContent = {
+  uk: {
+    units: {"necro_vampire_t3_bloodfang":"Криваве Ікло","necro_vampire_t3_matriarch":"Матріарх вампірів"},
+    actions: {"blood_bolt":"Кривавий згусток","cursed_arrow":"Проклята стріла"},
+    skills: { unliving_devotion: { summary: 'Збільшує здоров’я, шкоду від умінь та фізичний опір бійців Гнилого полку.' } }
+  },
   en: {
+    skills: {
+      enhanced_faith: { name: 'Enhanced Faith', summary: 'Faith rises faster on a kill and drops less when an ally falls. High or low Faith also changes combat presence.' },
+      mercy_strike: { name: 'Mercy Strike', summary: 'Healthy allies strike harder against wounded enemies and may execute a target near death.' },
+      unliving_devotion: { name: 'Undying Devotion', summary: 'Adds health, action damage and physical resistance to the Rotten Regiment.' },
+      necromantic_efficiency: { name: 'Necromantic Efficiency', summary: 'Improves Necropolis actions that consume ingredients. The alternate summon cast stays unchanged.' },
+      border_pact: { name: 'Border Pact', summary: 'Permanently unlocks both the Empire and Necropolis recruits and their basic faction bonuses.' }
+    },
     lords: {
       empire_lord_henrik: { name: 'Henrik the Fortunate', description: 'Increases Faith gained from victories and softens the Faith lost when allies die.' },
       empire_lord_arthur: { name: 'Arthur the Merciful', description: 'Healthy allies hit wounded enemies harder and can finish them with a Mercy Strike.' },
@@ -167,6 +185,94 @@ const gameContent = {
       hybrid_lord_vaylar: { name: 'Vaylar, Warden of the Border', description: 'Commands Empire and Necropolis troops, enabling both factions’ base bonuses in one army.' }
     },
     units: {
+      necro_zombie_t1_leper: "Leper",
+      necro_zombie_t2_rotten: "Rotting Corpse",
+      necro_zombie_t2_bloated: "Bloated Corpse",
+      necro_zombie_t3_harbinger: "Harbinger of Pestilence",
+      necro_zombie_t3_husk: "Empty Husk",
+      necro_zombie_t3_plague_barrel: "Plague Cooper",
+      necro_zombie_t3_carrier: "Carrier Zombie",
+      necro_zombie_t4_plague_lord: "Plague Lord",
+      necro_zombie_t4_swarm_host: "Swarm Host",
+      necro_zombie_t4_pandemic: "Pestilence Incarnate",
+      necro_zombie_t4_rotting_bastion: "Rotting Bastion",
+      necro_skeleton_t1: "Skeleton Warrior",
+      necro_skeleton_t2_spear: "Skeleton Spearman",
+      necro_skeleton_t2_archer: "Skeleton Archer",
+      necro_skeleton_t3_phalanx: "Bone Phalanx",
+      necro_skeleton_t3_shieldwall: "Bone Shieldwall",
+      necro_skeleton_t3_volley: "Skeleton Rain Archer",
+      necro_skeleton_t3_bonepiercer: "Bone Piercer",
+      necro_skeleton_t4_endless_wall: "Endless Wall",
+      necro_skeleton_t4_bulwark: "Bone Bastion",
+      necro_skeleton_t4_bone_storm: "Bone Storm",
+      necro_skeleton_t4_ruinbringer: "Harbinger of Ruin",
+      necro_vampire_t1: "Vampire Thrall",
+      necro_vampire_t2_duelist: "Vampire Duelist",
+      necro_vampire_t2_seducer: "Vampire Seducer",
+      necro_vampire_t3_bloodfang: "Blood Fang",
+      necro_vampire_t3_nightblade: "Blade of Night",
+      necro_vampire_t3_matriarch: "Vampire Matriarch",
+      necro_vampire_t3_bloodmage: "Blood Mage",
+      necro_vampire_t4_blood_baron: "Blood Baron",
+      necro_vampire_t4_nightstalker: "Night Hunter",
+      necro_vampire_t4_progenitor: "Progenitor",
+      necro_vampire_t4_hemomancer: "Lord of Blood",
+      necro_cultist_t1: "Necromancy Apprentice",
+      necro_cultist_t2_conjurer: "Bone Conjurer",
+      necro_cultist_t2_defiler: "Defiler",
+      necro_cultist_t3_bone_shepherd: "Shepherd of Bones",
+      necro_cultist_t3_lich: "Lich",
+      necro_cultist_t3_plague_herald: "Plague Oracle",
+      necro_cultist_t3_soul_render: "Soul Ripper",
+      necro_cultist_t4_death_lord: "Lord of the Dead",
+      necro_cultist_t4_archlich: "Archlich",
+      necro_cultist_t4_plague_prophet: "Prophet of Pestilence",
+      necro_cultist_t4_soul_reaper: "Soul Reaper",
+      necro_plaguedoc_t1: "Plague Doctor",
+      necro_plaguedoc_t2_poisoner: "Poisoner",
+      necro_plaguedoc_t2_miasma: "Plague Spreader",
+      necro_plaguedoc_t3_venomsmith: "Master Poisoner",
+      necro_plaguedoc_t3_corroder: "Acid Thrower",
+      necro_plaguedoc_t3_plaguebringer: "Pestilence Bearer",
+      necro_plaguedoc_t3_ratcatcher: "Rat Catcher",
+      necro_plaguedoc_t4_deathbringer: "Harbinger of Death",
+      necro_plaguedoc_t4_acidlord: "Acid Lord",
+      necro_plaguedoc_t4_pandemic_avatar: "Avatar of Pestilence",
+      necro_plaguedoc_t4_ratking: "Rat King",
+      necro_garrison_t1: "Guard of the 33rd",
+      necro_garrison_t2_oathbreaker: "Oathbreaker",
+      necro_garrison_t2_bannerman: "Bannerman of the Dead",
+      necro_garrison_t3_ironoath: "Iron Oath",
+      necro_garrison_t3_doomguard: "Curse Guard",
+      necro_garrison_t3_deathless_captain: "Undying Captain",
+      necro_garrison_t3_wraithbanner: "Ghost Banner",
+      necro_garrison_t4_grand_oathkeeper: "Grand Oathkeeper",
+      necro_garrison_t4_eternal_champion: "Eternal Champion",
+      necro_garrison_t4_last_battalion: "Last Battalion",
+      necro_garrison_t4_dread_herald: "Herald of Terror",
+      necro_cursed_t1: "Cursed Soul",
+      necro_cursed_t2_anguished_spirit: "Anguished Spirit",
+      necro_cursed_t2_wraith_archer: "Elven Shadow Archer",
+      necro_cursed_t3_tormentor: "Wailing Tormentor",
+      necro_cursed_t3_gloom_reaper: "Gloom Reaper",
+      necro_cursed_t3_soulpiercer: "Soul Piercer",
+      necro_cursed_t3_banshee: "Banshee",
+      necro_cursed_t4_anguish_lord: "Lord of Suffering",
+      necro_cursed_t4_sorrow_choir: "Choir of Mourners",
+      necro_cursed_t4_wraithlord: "Lord of Wraiths",
+      necro_cursed_t4_wailing_terror: "Wailing Terror",
+      necro_gravedigger_t1: "Gravedigger",
+      necro_gravedigger_t2_warden: "Graveyard Warden",
+      necro_gravedigger_t2_gatherer: "Grave Gatherer",
+      necro_gravedigger_t3_deep_digger: "Deep Gravedigger",
+      necro_gravedigger_t3_defiler: "Graveyard Defiler",
+      necro_gravedigger_t3_embalmer: "Master Embalmer",
+      necro_gravedigger_t3_crypt_keeper: "Crypt Keeper",
+      necro_gravedigger_t4_grave_archivist: "Grave Archivist",
+      necro_gravedigger_t4_high_defiler: "High Defiler",
+      necro_gravedigger_t4_keeper_of_repose: "Keeper of Rest",
+      necro_gravedigger_t4_crypt_archivist: "Crypt Archivist",
       empire_archer_t1: 'Militia Archer', empire_archer_t2_sniper: 'Sniper', empire_archer_t2_crossbow: 'Crossbowman', empire_archer_t3_executioner: 'Executioner Marksman', empire_archer_t3_scout: 'Scout Archer', empire_archer_t3_heavy_crossbow: 'Heavy Crossbowman', empire_archer_t3_fire_crossbow: 'Fire Crossbowman', empire_archer_t4_royal_marksman: 'Royal Marksman', empire_archer_t4_falcon_marksman: 'Falcon Marksman', empire_archer_t4_plate_breaker: 'Plate Breaker', empire_archer_t4_immolator: 'Immolator',
       empire_infantry_t1: 'Man-at-Arms', empire_infantry_t2_vanguard: 'Vanguard', empire_infantry_t2_duelist: 'Duelist', empire_infantry_t3_standard_bearer: 'Standard Bearer', empire_infantry_t3_gate_warden: 'Gate Warden', empire_infantry_t3_blade_of_justice: 'Blade of Justice', empire_infantry_t3_brawl_veteran: 'Battle Veteran', empire_infantry_t4_imperial_standard_bearer: 'Imperial Standard Bearer', empire_infantry_t4_unyielding_bastion: 'Unyielding Bastion', empire_infantry_t4_synod_blade: 'Synod Blade', empire_infantry_t4_unbreakable_veteran: 'Unbreakable Veteran',
       empire_priest_t1: 'Acolyte', empire_priest_t2_healer: 'Healer', empire_priest_t2_preacher: 'Preacher', empire_priest_t3_high_healer: 'High Healer', empire_priest_t3_relic_keeper: 'Relic Keeper', empire_priest_t3_cardinal: 'Cardinal', empire_priest_t3_confessor: 'Confessor', empire_priest_t4_faith_defender: 'Defender of Faith', empire_priest_t4_crystal_keeper: 'Crystal Keeper', empire_priest_t4_patriarch: 'Patriarch', empire_priest_t4_high_confessor: 'High Confessor',
@@ -176,6 +282,60 @@ const gameContent = {
       empire_knight_t1: 'Squire', empire_knight_t2_heavy_cavalry: 'Heavy Cavalry', empire_knight_t2_light_cavalry: 'Light Cavalry', empire_knight_t3_heavy_lancer: 'Heavy Lancer', empire_knight_t3_stalwart_guard: 'Stalwart Guard', empire_knight_t3_lancer_scout: 'Lancer Scout', empire_knight_t3_mounted_duelist: 'Mounted Duelist', empire_knight_t4_grand_master_lance: 'Grand Master of the Lance', empire_knight_t4_iron_phalanx: 'Iron Phalanx', empire_knight_t4_shadow_rider: 'Shadow Rider', empire_knight_t4_kings_blade: "King's Blade"
     },
     actions: {
+      basic_fallback_attack: "Weak Discharge",
+      contagious_bite: "Infectious Bite",
+      rotten_bite: "Rotten Bite",
+      consume_ingredient_heal: "Consume Ingredient to Heal",
+      chain_contagion: "Chain Infection",
+      corroding_grasp: "Corrosive Grasp",
+      bone_slash: "Bone Strike",
+      spear_thrust: "Spear Strike",
+      bone_arrow: "Bone Arrow",
+      spear_wall: "Spear Wall",
+      piercing_bolt: "Piercing Shot",
+      storm_volley: "Arrow Storm",
+      blood_claw: "Blood Claw",
+      rending_slash: "Cleave",
+      charm: "Blood Charm",
+      shadow_step: "Shadow Step",
+      blood_bolt: "Blood Clot",
+      mass_charm: "Mass Charm",
+      blood_nova: "Blood Nova",
+      withering_touch: "Withering Touch",
+      raise_skeleton: "Raise Skeleton",
+      raise_dead: "Raise Dead",
+      corpse_blast: "Corpse Explosion",
+      mass_raising: "Mass Raising",
+      death_bolt: "Death Bolt",
+      plague_nova: "Plague Nova",
+      soul_rend: "Rend Soul",
+      army_of_the_dead: "Army of the Dead",
+      soul_nova: "Soul Nova",
+      plague_touch: "Plague Touch",
+      world_plague: "World Plague",
+      soul_harvest: "Soul Harvest",
+      plague_bolt: "Plague Bolt",
+      brew_overdose: "Brew Overdose",
+      venom_bolt: "Poison Bolt",
+      miasma_cloud: "Miasma Cloud",
+      acid_spray: "Acid Spit",
+      growing_miasma: "Growing Miasma",
+      summon_rats: "Summon Rats",
+      field_miasma: "Field Miasma",
+      summon_rat_swarm: "Summon Rat Swarm",
+      disciplined_strike: "Disciplined Strike",
+      broken_oath_strike: "Oathbreaker's Strike",
+      counter_strike: "Cursed Counterstrike",
+      rally_the_fallen: "Rally the Fallen",
+      dread_strike: "Terror Strike",
+      feral_claw: "Savage Claw",
+      channel_crystal: "Channel Crystal",
+      spectral_lash: "Spectral Strike",
+      cursed_arrow: "Cursed Arrow",
+      tormenting_wail: "Tormented Moan",
+      gloom_strike: "Gloom Strike",
+      wailing_scream: "Wailing Scream",
+      shovel_strike: "Shovel Strike",
       basic_shot: 'Shot', precise_shot: 'Precise Shot', bolt_shot: 'Bolt Shot', execution: 'Execution of the Wicked', double_shot: 'Double Shot', incendiary_bolt: 'Incendiary Bolt', volley: 'Volley', sword_strike: 'Sword Strike', bodyguard_shield: 'Bodyguard Shield', quick_strike: 'Quick Strike', banner_strike: 'Sword Strike', holy_strike: 'Consecrated Strike', staff_hit: 'Staff Strike', heal: 'Healing', battle_spirit_buff: "Spirit's Blessing", mass_heal: 'Mass Healing', revive: 'Resurrection', shield: 'Consecrated Shield', heavy_strike: 'Heavy Strike', hammer_smash: 'Hammer Swing', holy_smash: 'Consecrated Strike', ground_slam: 'Earthquake', seal_grave: 'Grave Seal', seal_all_graves: 'Seal of Eternal Rest', lightning_bolt: 'Thunder Discharge', chain_lightning: 'Chain Lightning', paralyze_bolt: 'Paralyzing Discharge', paralyze_field: 'Paralyzing Field', storm_ultimate: 'Wrath of the Storm', chain_lightning_dot: 'Chain Lightning', expose_weakness: 'Expose Weakness', silence: 'Sentence of Silence', interrogate: 'Interrogation', execute_caster: 'Punishment of the Sorcerer', mass_interrogate: 'Mass Interrogation', lance_strike: 'Lance Strike', trample: 'Trampling', cavalry_raid: 'Cavalry Raid', mobile_shield: 'Mobile Shield', holy_trample: 'Consecrated Trampling'
     },
     paths: { safe: 'Quiet Road', rich: 'Golden Road', risky: 'Dangerous Pass' },
@@ -264,7 +424,8 @@ export function localizeUnit(unit) {
 export function localizeLord(lord) {
   if (!lord) return lord;
   const content = gameContent[activeLocale]?.lords?.[lord.id];
-  return content ? { ...lord, ...content } : lord;
+  const skill = gameContent[activeLocale]?.skills?.[lord.signatureSkill?.id];
+  return { ...lord, ...content, ...(skill ? { signatureSkill: { ...lord.signatureSkill, ...skill } } : {}) };
 }
 
 export function localizePath(path) {
@@ -285,8 +446,12 @@ function messageAtPath(locale, path) {
 }
 
 export function getStoredLocale() {
-  const savedLocale = window.localStorage.getItem(localeStorageKey);
-  return supportedLocales.includes(savedLocale) ? savedLocale : defaultLocale;
+  try {
+    const savedLocale = window.localStorage.getItem(localeStorageKey);
+    return supportedLocales.includes(savedLocale) ? savedLocale : defaultLocale;
+  } catch {
+    return defaultLocale;
+  }
 }
 
 export function translate(locale, key, values = {}) {

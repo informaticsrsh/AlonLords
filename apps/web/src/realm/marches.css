@@ -1,0 +1,820 @@
+.muster,
+.marches,
+.aftermath {
+  --foot: clamp(76px, 11vh, 118px);
+  position: absolute;
+  inset: var(--hud) 0 0;
+  display: flex;
+  isolation: isolate;
+}
+.scene-opponents .atmosphere:after {
+  background:
+    linear-gradient(90deg, #07101efc 2%, #07101ee6 25%, #070e1a30 51%, transparent 75%),
+    linear-gradient(0deg, #0409156e, transparent 32%);
+}
+.muster {
+  padding: 3.4vh var(--edge) calc(var(--foot) + 3vh);
+  gap: 3vw;
+}
+.march-actions {
+  height: var(--foot);
+  padding-bottom: 6px;
+}
+.muster-select {
+  min-width: 0;
+  width: 27%;
+  display: flex;
+  flex-direction: column;
+  gap: 1.55vh;
+  animation: arrive 0.3s;
+}
+.muster-select p:not(.kicker) {
+  font-size: 0.95em;
+  color: var(--muted);
+}
+.muster-list {
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  padding: 0.3em 0.45em;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.muster-list button span:last-child {
+  white-space: nowrap;
+  color: var(--gold);
+  font-size: 0.95em;
+}
+.muster-list button .insignia {
+  margin-right: 0.3em;
+}
+.muster-commands {
+  display: flex;
+  gap: 0.5em;
+}
+.muster-commands button {
+  flex: 1;
+  padding: 0.45em;
+}
+.muster-field {
+  flex: 1;
+  position: relative;
+  animation: reveal 0.35s;
+}
+.muster-field header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  font-size: 0.88em;
+  color: #ffdf9a;
+  text-shadow: 0 2px 3px #000;
+  background: linear-gradient(90deg, #07101eba, #07101e8c, #07101ebb);
+  border-block: 1px solid var(--rule);
+  padding: 0.7em 1.25em;
+}
+.field-board {
+  position: absolute;
+  inset: 34% 4% 1%;
+  display: grid;
+  grid-template-columns: repeat(var(--ranks), 1fr);
+  grid-template-rows: repeat(var(--lanes), 1fr);
+  container-type: size;
+}
+.realm .field-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  min-height: 0;
+  min-width: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.field-cell .plinth {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 79%;
+  height: min(51%, 8.7cqw);
+  top: 55%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #2151708c, #0d192b96);
+  border: 1px solid #96d9f4b0;
+  box-shadow:
+    0 4px 0 #0b1322b5,
+    0 0 0 4px #1015218a,
+    inset 0 0 0 4px #0a172caa,
+    inset 0 0 0 5px #b4ddef52;
+}
+.field-cell .plinth .insignia {
+  color: #dcf5ff;
+  width: min(3.2cqw, 7cqh);
+  height: min(3.2cqw, 7cqh);
+}
+.field-cell:hover .plinth,
+.field-cell.chosen .plinth,
+.field-cell:focus-visible .plinth {
+  border-color: #ffdc8e;
+  background: radial-gradient(ellipse, #edb861a8, #291f168c);
+  box-shadow:
+    0 1px 0 2px #6c4926,
+    0 0 23px #ffb64760,
+    inset 0 0 0 4px #2a160f8a,
+    inset 0 0 0 5px #ffdf97;
+}
+.field-cell.occupied:not(.chosen) .plinth {
+  background: radial-gradient(ellipse, #0009, #1458839c);
+  border-color: var(--blue);
+}
+.field-body {
+  height: min(79%, 29cqw);
+  position: absolute;
+  bottom: 44%;
+  left: 50%;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 5px 3px #081020b3);
+  pointer-events: none;
+  animation: reveal 0.22s;
+}
+.field-cell.wide .plinth {
+  width: 84%;
+}
+@media (min-aspect-ratio: 6/5) and (min-height: 566px) {
+  .field-board:not(.crowded) .field-body {
+    height: min(88%, 29cqw);
+  }
+  .field-cell .plinth {
+    width: min(74%, 152cqh / var(--lanes));
+  }
+  .field-cell.wide .plinth {
+    width: min(75%, 226cqh / var(--lanes));
+  }
+  .field-cell.wide .field-body {
+    height: min(94%, 31cqw);
+  }
+}
+.field-cell .plinth:after {
+  content: '';
+  position: absolute;
+  inset: 13% 5%;
+  border: 1px dashed #b4def54a;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.field-cell.chosen .plinth:after {
+  border-color: #ffdd8eaa;
+}
+.field-cell.chosen .plinth:before {
+  content: '';
+  position: absolute;
+  inset: 45% 3%;
+  border-inline: 6px solid #ffe4a2;
+  box-shadow: 0 0 16px #fc5a0022;
+  pointer-events: none;
+}
+.field-cell .proposed {
+  opacity: 0;
+  animation: none;
+  z-index: 3;
+  transition: opacity 0.13s;
+  filter: drop-shadow(0 0 6px #82d8ff);
+}
+.field-cell:focus-visible .proposed {
+  opacity: 0.59;
+}
+@media (hover: hover) {
+  .field-cell:hover .proposed {
+    opacity: 0.59;
+  }
+}
+.field-cell.blocked:not(:hover) .plinth {
+  opacity: 0.43;
+}
+.field-cell.blocked:hover .plinth {
+  border-color: #ff8871;
+  background: #651d248c;
+  box-shadow: 0 2px 1px #451115;
+}
+.field-cell.blocked .insignia {
+  transform: rotate(45deg);
+}
+.field-cell.chosen .field-body {
+  filter: drop-shadow(0 3px 5px #130b0bb3) drop-shadow(0 0 5px #ffdf927a);
+}
+.realm .field-cell small {
+  position: absolute;
+  top: 61%;
+  background: #051122e8;
+  box-shadow: 0 2px 6px #07111c66;
+  padding: 3px 0.7em;
+  line-height: 1.2;
+  border: 1px solid var(--rule);
+  font-size: 0.89em;
+  max-width: 98%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  pointer-events: none;
+}
+.field-board.crowded .field-cell:not(.chosen) small {
+  display: none;
+}
+.field-board.crowded .field-cell.chosen small {
+  z-index: 2;
+  color: var(--gold);
+  border-color: var(--brass);
+}
+.field-board.crowded {
+  top: 28%;
+}
+.field-board.crowded .field-body {
+  height: min(88%, 27cqw);
+}
+.field-board.crowded .field-cell.wide .field-body {
+  height: min(119%, 37cqw);
+}
+.field-board.crowded .field-cell.stacked .field-body {
+  height: min(96%, 37cqw);
+}
+.field-board .field-cell.wide:not(.stacked) .field-body {
+  height: min(115%, 38cqw);
+}
+.field-board .field-cell.wide .plinth {
+  height: min(53%, 11cqw);
+}
+.field-board .field-cell.wide .plinth:after {
+  border-style: solid;
+}
+.muster button[data-soldier] {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.muster .field-cell.occupied {
+  touch-action: none;
+}
+.muster:not(.moving) .occupied .field-body {
+  pointer-events: auto;
+  touch-action: none;
+}
+.muster .field-board .chosen.occupied .field-body {
+  filter: drop-shadow(0 4px 7px #130b0bb3) drop-shadow(0 0 8px #ffdf927a);
+}
+.muster .field-board .field-cell:hover .field-body:not(.proposed) {
+  filter: drop-shadow(0 0 11px #b7ddffbd);
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .muster .field-board .wide .plinth {
+    width: 74%;
+    height: min(54%, 16cqw);
+  }
+}
+.drag-soldier {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 7;
+  opacity: 0;
+  height: clamp(75px, 18vh, 220px);
+  filter: drop-shadow(0 3px 10px #091422);
+}
+.moving .drag-soldier {
+  opacity: 0.84;
+}
+.muster.moving,
+.muster.moving button {
+  cursor: grabbing;
+}
+.moving .chosen .field-body {
+  opacity: 0.28;
+}
+.moving .field-cell:not([data-drop]) .proposed {
+  opacity: 0;
+}
+.moving .field-cell[data-drop]:not(.blocked, .occupied) .plinth {
+  border-color: #ffdc8e;
+  box-shadow:
+    0 0 23px #ffcf728a,
+    inset 0 0 0 5px #ffdf97;
+}
+.moving .field-cell[data-drop] .proposed {
+  opacity: 0.38;
+}
+.moving .field-cell[data-drop]:is(.blocked, .occupied):not(.chosen) .plinth {
+  opacity: 1;
+  border-color: #ff8871;
+  background: #651d24d9;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .muster-list button[data-soldier] {
+    touch-action: pan-x;
+  }
+  .field-board.crowded {
+    top: 23%;
+  }
+}
+.scene-opponents:has(.crowded) .horizon {
+  height: 120%;
+  top: -19%;
+}
+.field-notice {
+  color: #ffd3c2;
+  background: #501519f0;
+  bottom: -3%;
+  width: max-content;
+  max-width: 100%;
+  font-size: 0.9em;
+}
+.marches {
+  flex-direction: column;
+}
+.scene-paths .atmosphere .horizon {
+  display: none;
+}
+.march-map {
+  position: relative;
+  background-image: url('/art/realm/marches.webp');
+  background-position: center;
+  background-size: 100% 100%;
+  flex: 1;
+  min-height: 0;
+  isolation: isolate;
+  box-shadow: inset 0 0 80px #030b14ad;
+  animation: reveal 0.43s;
+}
+.march-map > svg {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.march-map > svg path {
+  stroke: #fff1cb;
+  fill: none;
+  stroke-dasharray: 2 11;
+  stroke-width: 4;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 2px 2px black);
+  opacity: 0.75;
+}
+.march-map > svg path.active {
+  stroke-width: 5;
+  opacity: 1;
+  stroke: #ffdc76;
+  animation: march 5s linear infinite;
+}
+@keyframes march {
+  to {
+    stroke-dashoffset: -104;
+  }
+}
+.march-map .map-pin,
+.march-map .pin-camp {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  filter: drop-shadow(0 3px 5px #040b16aa);
+}
+.march-map .pin-camp {
+  left: 54%;
+  top: 79%;
+}
+.realm .march-map .map-pin:hover:not(:disabled) {
+  transform: translate(-50%, -50%);
+  filter: brightness(1.17);
+}
+.map-pin > span,
+.pin-camp .insignia {
+  width: clamp(48px, 8.75vh, 106px);
+  aspect-ratio: 1;
+  height: auto;
+  background: linear-gradient(150deg, #3b5567, #0b1321);
+  box-shadow:
+    0 0 0 3px #101420,
+    0 0 0 4px #ebd092;
+  border: 2px solid #ae874e;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  transition: scale 0.2s;
+}
+.march-map .map-pin .lord-face {
+  width: 100%;
+  border-radius: 50%;
+  border: 1px solid #34212a;
+}
+.map-pin[aria-pressed='false'] .lord-face {
+  filter: brightness(0.82);
+}
+.map-pin[aria-pressed='true'] > span:before {
+  content: '';
+  position: absolute;
+  inset: -12px;
+  z-index: -1;
+  border: 1px solid #ffdf98;
+  border-radius: 50%;
+  outline: 1px dashed #ffe6b2;
+  outline-offset: 4px;
+  animation: watch-road 34s linear infinite;
+}
+@keyframes watch-road {
+  to {
+    rotate: 360deg;
+  }
+}
+.map-pin.risky > span {
+  background: linear-gradient(145deg, #7e322b, #210d12);
+}
+.map-pin span .insignia {
+  width: 52%;
+  height: 52%;
+}
+.pin-camp .insignia {
+  padding: 9px;
+  background: #123f68;
+  width: clamp(32px, 5.2vh, 64px);
+}
+.map-pin b {
+  position: absolute;
+  top: 105%;
+  white-space: nowrap;
+  padding: 0.55em 1.6em;
+  background: #0a1424f5;
+  border-block: 1px solid var(--brass);
+  clip-path: var(--cut);
+  font: 700 1.22em var(--display);
+}
+.map-pin small {
+  display: block;
+  font:
+    700 0.68em Manrope,
+    sans-serif;
+  color: var(--muted);
+}
+.map-pin[aria-pressed='true'] > span {
+  scale: 1.12;
+  background: radial-gradient(#ffeeb3, #d79638);
+  box-shadow:
+    0 0 0 3px #5e401c,
+    0 0 0 5px #ffde88,
+    0 0 32px 13px #ffc14593;
+}
+.map-pin[aria-pressed='true'] .insignia {
+  color: #3f240e;
+}
+.map-pin[aria-pressed='true'] b {
+  color: #ffe39d;
+  border-color: #ffdf8c;
+  background: #241a0ff7;
+}
+.route-brief {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2vw;
+  background: linear-gradient(145deg, #142335fa, #050c16);
+  border-top: 2px solid #a98753;
+  min-height: clamp(172px, 25vh, 285px);
+  padding: 1.9vh var(--edge) 2vh;
+  z-index: 1;
+  box-shadow: 0 -8px 30px #04081688;
+}
+.scouting {
+  display: flex;
+  align-items: center;
+  gap: 3vw;
+  flex: 1;
+  min-width: 0;
+  animation: arrive 0.27s;
+}
+.scouting > div:first-child {
+  width: 36%;
+  flex: none;
+}
+.scouting h2 {
+  margin: 0.24em 0;
+  font-size: 1.9em;
+}
+.army-info,
+.r-reward {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  color: var(--gold);
+  font-weight: 800;
+}
+.scouting .army-info {
+  margin-top: 0.55em;
+}
+.army-info .insignia:not(:first-child) {
+  margin-left: 0.85em;
+}
+.enemy-scouts {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9em;
+  overflow-x: auto;
+  padding: 0.45em;
+  max-height: 19vh;
+}
+.enemy-scouts > button {
+  text-align: center;
+  width: clamp(72px, 6.8vw, 125px);
+  flex: none;
+}
+.enemy-scouts .soldier-face {
+  width: clamp(48px, 4.8vw, 100px);
+  margin: 0 auto 0.4em;
+  border-color: #c98266;
+}
+.enemy-scouts small {
+  display: block;
+  line-height: 1.25;
+  font-size: 0.8em;
+}
+.route-choice {
+  display: grid;
+  gap: 0.4em;
+  justify-items: center;
+  flex: none;
+  min-width: 22vw;
+}
+.route-choice .r-quiet {
+  min-height: 32px;
+  font-size: 0.88em;
+}
+.route-choice .r-gold {
+  width: 100%;
+}
+@media (max-width: 1000px) {
+  .muster-select {
+    width: 32%;
+  }
+  .muster-select h2,
+  .scouting h2 {
+    font-size: 1.65em;
+  }
+  .muster-list button > span:last-child {
+    display: none;
+  }
+  .muster-list .soldier-face {
+    width: 3em;
+  }
+  .field-board {
+    inset: 34% 1% 3%;
+  }
+  .realm .field-cell small {
+    font-size: 11px;
+  }
+  .map-pin b {
+    font-size: 1em;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .muster,
+  .marches,
+  .aftermath {
+    --foot: 68px;
+  }
+  .muster {
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px var(--edge) var(--foot);
+  }
+  .scene-opponents .atmosphere:after {
+    background: linear-gradient(180deg, #060f1fe8 9%, #060f1fc2 28%, transparent 48%, transparent 76%, #050e1bd6);
+  }
+  .muster-list {
+    scrollbar-width: thin;
+  }
+  .muster-select {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+    align-items: center;
+  }
+  .muster-select h2,
+  .muster-select .kicker {
+    display: none;
+  }
+  .muster-select p:not(.kicker) {
+    font-size: 12px;
+  }
+  .muster-list {
+    grid-area: 2/1/3/-1;
+    display: flex;
+    gap: 9px;
+    padding: 7px 4px;
+  }
+  .realm .muster-list button {
+    display: grid;
+    flex: none;
+    width: 81px;
+    justify-items: center;
+    text-align: center;
+    font-size: 11px;
+    gap: 3px;
+    border: none;
+    padding: 0;
+  }
+  .muster-list button b {
+    white-space: nowrap;
+    max-width: 81px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .muster-list .soldier-face {
+    width: 44px;
+  }
+  .muster-commands {
+    grid-area: 1/2;
+  }
+  .muster-commands button {
+    min-height: 32px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .muster-field header {
+    font-size: 11px;
+  }
+  .field-board {
+    inset: 22% 0 6%;
+  }
+  .field-body {
+    height: min(79%, 30cqw);
+  }
+  .realm .field-cell small {
+    top: 60%;
+    font-size: 10px;
+  }
+  .field-cell .plinth {
+    height: min(58%, 15cqw);
+  }
+  .field-cell .plinth .insignia {
+    width: 20px;
+    height: 20px;
+  }
+  .field-notice {
+    bottom: 1%;
+    font-size: 12px;
+  }
+  .march-actions {
+    gap: 5px;
+  }
+  .march-actions button {
+    font-size: 13px;
+  }
+  .march-map {
+    background-image: url('/art/realm/marches-vertical.webp');
+    background-size: 100% 100%;
+  }
+  .map-pin b {
+    font-size: clamp(10px, 3vw, 13px);
+    padding: 0.6em 0.7em;
+    white-space: normal;
+    min-width: 27vw;
+    max-width: 30vw;
+  }
+  .map-pin small {
+    font-size: 10px;
+  }
+  .map-pin > span {
+    width: clamp(38px, 12vw, 52px);
+  }
+  .route-brief {
+    display: block;
+    padding: 9px var(--edge) 15px;
+    min-height: 0;
+  }
+  .scouting {
+    display: block;
+  }
+  .scouting > div:first-child {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .scouting .kicker {
+    grid-column: 1/-1;
+  }
+  .scouting h2 {
+    grid-column: 1/-1;
+    font-size: 21px;
+  }
+  .scouting p {
+    font-size: 11px;
+  }
+  .scouting .army-info {
+    margin-top: 0;
+    gap: 3px;
+  }
+  .enemy-scouts {
+    padding: 7px 0;
+    max-height: none;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+    align-items: flex-start;
+  }
+  .enemy-scouts small {
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+  .enemy-scouts .soldier-face {
+    width: 36px;
+  }
+  .enemy-scouts > button {
+    width: 68px;
+  }
+  .route-choice {
+    grid-template-columns: 1fr 1.6fr;
+    gap: 6px;
+  }
+  .route-choice .r-reward {
+    grid-column: 1/-1;
+    font-size: 13px;
+  }
+  .route-choice .r-quiet {
+    grid-area: 2/1;
+    font-size: 11px;
+  }
+  .route-choice .r-gold {
+    padding: 0.55em 1em;
+    font-size: 13px;
+  }
+}
+@media (max-height: 565px) and (orientation: landscape) {
+  .muster,
+  .marches,
+  .aftermath {
+    --foot: 52px;
+  }
+  .muster {
+    padding-top: 9px;
+  }
+  .muster-select .kicker,
+  .muster-select h2,
+  .field-cell small {
+    display: none;
+  }
+  .muster-field header {
+    font-size: 10px;
+    padding: 0.3em 1em;
+  }
+  .muster-list button {
+    padding: 0.33em;
+  }
+  .muster-list .soldier-face {
+    width: 2.4em;
+  }
+  .map-pin > span {
+    width: 32px;
+  }
+  .map-pin b {
+    font-size: 10px;
+    padding: 0.35em 1em;
+  }
+  .route-brief {
+    min-height: 0;
+    padding-block: 7px;
+  }
+  .enemy-scouts {
+    max-height: none;
+    padding: 3px;
+    scrollbar-width: thin;
+  }
+  .enemy-scouts small {
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+  .enemy-scouts .soldier-face {
+    width: 36px;
+  }
+  .scouting h2 {
+    font-size: 16px;
+  }
+  .scouting .kicker {
+    font-size: 9px;
+  }
+  .route-choice .r-quiet {
+    min-height: 22px;
+    padding: 0;
+  }
+  .route-choice .r-gold {
+    padding: 0.4em 1.25em;
+  }
+  .route-choice {
+    gap: 3px;
+  }
+}

@@ -1,11 +1,25 @@
 /* eslint-disable react/prop-types */
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BATTLE_TIME_LIMIT_SECONDS, choosePath, createDefaultTactics, createGrid, createPaths as createCorePaths, createRun, createUnitInstance, discardDeadUnit, evolveUnit, finishBattle, generateEnemyArmy as generateCoreEnemyArmy, getActionUsesPerBattle, getBattleLordStats, getEvolutionRequirements, getLord as getCoreLord, getLordSkillEffects, getRecruitmentCost, getRecruitableUnits as getCoreRecruitableUnits, getRunLord as getCoreRunLord, getTacticsFormation, getUnit as getCoreUnit, getUnitExperienceCap, getUnitUnlockProgress, healUnit, lords as allLords, moveUnit, recruitUnit, reviveUnit, simulateBattle, spendLordAttributePoint, units as allUnits, updateArmyMember } from '@empire/game-core';
+import { BATTLE_TIME_LIMIT_SECONDS, choosePath, createDefaultTactics, createGrid, createPaths as createCorePaths, createRun, createUnitInstance, discardDeadUnit, evolveUnit, generateEnemyArmy as generateCoreEnemyArmy, getActionUsesPerBattle, getBattleLordStats, getEvolutionRequirements, getLord as getCoreLord, getLordSkillEffects, getRecruitmentCost, getRecruitableUnits as getCoreRecruitableUnits, getRunLord as getCoreRunLord, getTacticsFormation, getUnit as getCoreUnit, getUnitExperienceCap, getUnitUnlockProgress, healUnit, lords as allLords, moveUnit, recruitUnit, reviveUnit, spendLordAttributePoint, units as allUnits, updateArmyMember } from '@empire/game-core';
 import { getStoredLocale, localeStorageKey, localizeEnemyArmy, localizeLord, localizePath, localizeUnit, observeLocalizedContent, setActiveLocale, supportedLocales, translate, translateActive } from './i18n';
 import './styles.css';
+import { createCampaignStore } from './application/campaign.js';
+import { companyExperience } from './application/results.js';
+import './application/campaign.css';
+import { Realm } from './realm/Realm';
+import { Codex } from './realm/Codex';
+import { formationSeed, resolveEncounter } from './application/encounter.js';
+import { targetPriorityOptions, movePriorityItem, actionPriorityOrder, actionConditionKind, actionRuleFor, targetPriorityOrder, canConfigureTargetsFor } from './application/tactics.js';
+import { Profile } from './realm/Profile';
+import { Orders } from './realm/Orders';
 
-const runStorageKey = 'empire-lords.run.v1';
+const query = new window.URLSearchParams(window.location.search);
+const classic = query.get('classic') === '1';
+// Development playthroughs are tab-local and never load or spend the player's save.
+const rehearsal = import.meta.env.DEV && query.has('rehearsal');
+const storage = () => rehearsal ? window.sessionStorage : window.localStorage;
+
 const getEmpireUnit = (unitId) => localizeUnit(getCoreUnit(unitId));
 const getEmpireLord = (lordId) => localizeLord(getCoreLord(lordId));
 const getRunLord = (run) => localizeLord(getCoreRunLord(run));
@@ -207,65 +221,6 @@ function actionTargetDescription(action) {
   const selection = { nearest: 'найближчого', lowest_hp: 'з найменшим здоров’ям', highest_threat: 'з найбільшою загрозою', random: 'випадкового', self: 'себе' }[action.targetRule?.selection] ?? 'ціль';
   const count = action.targetRule?.count ?? 1;
   return action.targetRule?.selection === 'self' ? 'Ціль: себе' : `Ціль: ${count > 1 ? `${count} ${side === 'ворога' ? 'ворогів' : 'союзників'}` : `${selection} ${side}`}`;
-}
-
-const targetPriorityOptions = {
-  nearest: 'Найближча доступна',
-  lowest_hp: 'Найслабша (найменше HP)',
-  highest_threat: 'Найнебезпечніша (загроза)',
-  random: 'Випадкова'
-};
-
-function movePriorityItem(items, item, direction) {
-  const index = items.indexOf(item);
-  const nextIndex = index + direction;
-  if (index < 0 || nextIndex < 0 || nextIndex >= items.length) return items;
-  const next = [...items];
-  [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
-  return next;
-}
-
-function actionPriorityOrder(member, unit) {
-  const saved = Array.isArray(member.tactics?.actionPriority) ? member.tactics.actionPriority : [];
-  const validSaved = saved.filter((actionId) => unit.combat.actions.some((action) => action.id === actionId));
-  return [...validSaved, ...unit.combat.actions.map((action) => action.id).filter((actionId) => !validSaved.includes(actionId))];
-}
-
-function actionConditionKind(action) {
-  if (action.effectKind === 'heal' && action.targetRule?.selection !== 'corpse_of_dead_ally') return 'allyHealth';
-  if (action.effectKind === 'damage') return 'enemyHealth';
-  if (['buff', 'debuff', 'control'].includes(action.effectKind) && action.targetRule?.selection !== 'corpse_of_dead_ally') return 'effect';
-  return null;
-}
-
-function defaultActionRule(action) {
-  const conditionKind = actionConditionKind(action);
-  return {
-    allyHealth: conditionKind === 'allyHealth' ? 'any_below' : 'any',
-    healthThreshold: 65,
-    enemyHealth: 'any',
-    enemyHealthThreshold: 65,
-    effectState: conditionKind === 'effect' ? 'missing' : 'any',
-    crystal: action.manaCost ? 'at_least' : 'enough',
-    crystalValue: action.manaCost ?? 0,
-    ingredient: action.ingredientCost ? 'auto' : 'enough',
-    ingredientReserve: 0,
-    ingredientHealthThreshold: 35
-  };
-}
-
-function actionRuleFor(member, action) {
-  return { ...defaultActionRule(action), ...(member.tactics?.actionRules?.[action.id] ?? {}) };
-}
-
-function targetPriorityOrder(member, side) {
-  const saved = member.tactics?.targetPriority;
-  const validSaved = Array.isArray(saved?.[side]) ? saved[side].filter((priority) => targetPriorityOptions[priority]) : [];
-  return [...validSaved, ...Object.keys(targetPriorityOptions).filter((priority) => !validSaved.includes(priority))];
-}
-
-function canConfigureTargetsFor(unit, side) {
-  return unit.combat.actions.some((action) => action.targetRule?.side === side && !['self', 'corpse_of_dead_ally'].includes(action.targetRule.selection));
 }
 
 function actionTacticSummary(action) {
@@ -702,49 +657,6 @@ function getPlaybackState(playback) {
   return { units: byId, faith, corpseMarkers };
 }
 
-function formationSeed(run, path) {
-  return run.seed + run.difficulty * 100 + path.id.split('').reduce((total, char) => total + char.charCodeAt(0), 0);
-}
-
-function normalizeTactics(unit, tactics) {
-  const defaults = createDefaultTactics(unit);
-  if (!tactics) return defaults;
-  const actionPriority = Array.isArray(tactics.actionPriority)
-    ? tactics.actionPriority
-    : typeof tactics.actionPriority === 'string'
-      ? [...unit.combat.actions.filter((action) => action.effectKind === tactics.actionPriority).map((action) => action.id), ...defaults.actionPriority.filter((actionId) => !unit.combat.actions.some((action) => action.effectKind === tactics.actionPriority && action.id === actionId))]
-      : defaults.actionPriority;
-  const targetPriority = typeof tactics.targetPriority === 'string'
-    ? { ...defaults.targetPriority, enemy: [tactics.targetPriority, ...defaults.targetPriority.enemy.filter((priority) => priority !== tactics.targetPriority)] }
-    : { ...defaults.targetPriority, ...(tactics.targetPriority ?? {}) };
-  return { ...defaults, ...tactics, actionPriority, actionRules: { ...defaults.actionRules, ...(tactics.actionRules ?? {}) }, targetPriority };
-}
-
-function loadRun() {
-  try {
-    const saved = window.localStorage.getItem(runStorageKey);
-    if (!saved) return createRun();
-    const run = JSON.parse(saved);
-    const normalized = typeof run.army?.[0] === 'string'
-      ? { ...run, army: run.army.map((unitId, index) => ({ instanceId: `${unitId}-${index + 1}`, unitId, hp: null, exp: 0, position: null })), nextUnitNumber: run.army.length + 1 }
-      : run;
-    const army = (normalized.army ?? []).map((member) => {
-      const unit = getEmpireUnit(member.unitId);
-      return unit ? { ...member, tactics: normalizeTactics(unit, member.tactics) } : member;
-    });
-    const lordId = allLords.some((lord) => lord.id === normalized.lordId) ? normalized.lordId : 'empire_lord_henrik';
-    const defaults = createRun({ lordId });
-    return {
-      ...defaults,
-      ...normalized,
-      army,
-      lordId
-    };
-  } catch {
-    return createRun();
-  }
-}
-
 function gridFromRun(run) {
   const formation = getTacticsFormation(getCoreRunLord(run).tactics);
   // Rebuild placements through moveUnit so saved formations that no longer
@@ -771,26 +683,42 @@ function deploymentPositionLabel(position) {
 }
 
 function App() {
-  const [run, setRun] = useState(loadRun);
-  const [locale, setLocale] = useState(getStoredLocale);
+  const [campaignStore] = useState(() => createCampaignStore({
+    getItem: (key) => storage().getItem(key),
+    setItem: (key, value) => storage().setItem(key, value)
+  }));
+  const [run, publishRun] = useState(() => campaignStore.campaign.run);
+  const [saveIssue, setSaveIssue] = useState(() => campaignStore.issue);
+  const [saveNotice, setSaveNotice] = useState(() => campaignStore.notice);
+  const publishCampaign = useCallback(() => {
+    publishRun(campaignStore.campaign.run);
+    setSaveIssue(campaignStore.issue);
+    if (classic) setSaveNotice(campaignStore.notice);
+  }, [campaignStore]);
+  const setRun = useCallback((updater) => {
+    const success = campaignStore.update(updater);
+    publishCampaign();
+    return success;
+  }, [campaignStore, publishCampaign]);
+  const [locale, setLocale] = useState(() => rehearsal ? storage().getItem(localeStorageKey) || 'uk' : getStoredLocale());
   setActiveLocale(locale);
   const [grid, setGrid] = useState(() => gridFromRun(run));
   const [selectedMemberId, setSelectedMemberId] = useState(null);
-  const [lastBattle, setLastBattle] = useState(null);
+  const [lastBattle, setLastBattle] = useState(() => campaignStore.campaign.receipt?.replay.report ?? null);
   const [screen, setScreen] = useState('menu');
   const [showSettings, setShowSettings] = useState(false);
   const [selectedLordId, setSelectedLordId] = useState('empire_lord_henrik');
   const [selectedFactionId, setSelectedFactionId] = useState('empire');
   const [factionPage, setFactionPage] = useState(0);
   const [lordPage, setLordPage] = useState(0);
-  const [hubView, setHubView] = useState('hub');
+  const [hubView, setHubView] = useState(() => campaignStore.campaign.receipt && !campaignStore.campaign.receipt.acknowledged ? 'results' : 'hub');
   const [selectedRecruitUnitId, setSelectedRecruitUnitId] = useState('');
   const [selectedRecruitCatalogId, setSelectedRecruitCatalogId] = useState('');
   const [recruitmentPage, setRecruitmentPage] = useState(0);
   const [selectedUnitDetailsMemberId, setSelectedUnitDetailsMemberId] = useState(null);
   const [selectedTacticsMemberId, setSelectedTacticsMemberId] = useState(null);
   const [battlePlayback, setBattlePlayback] = useState(null);
-  const [lastReplay, setLastReplay] = useState(null);
+  const [lastReplay, setLastReplay] = useState(() => campaignStore.campaign.receipt?.replay ?? null);
   const [showLordDetails, setShowLordDetails] = useState(false);
   const [deploymentNotice, setDeploymentNotice] = useState('');
   const paths = createPaths(run.difficulty, run.seed);
@@ -807,7 +735,7 @@ function App() {
   const ownedLeadershipUsed = run.army.reduce((total, member) => total + getEmpireUnit(member.unitId).combat.leadershipCost, 0);
   const hasDeployedArmy = deployedMembers.length > 0 && deployedLeadershipUsed <= leadershipLimit;
   const playbackEvent = battlePlayback?.battle.events[Math.max(0, battlePlayback.index - 1)] ?? null;
-  const playbackState = battlePlayback ? getPlaybackState(battlePlayback) : null;
+  const playbackState = classic && battlePlayback ? getPlaybackState(battlePlayback) : null;
   const selectedTacticsMember = run.army.find((member) => member.instanceId === selectedTacticsMemberId) ?? null;
   const selectedDeploymentMember = battleReadyMembers.find((member) => member.instanceId === selectedMemberId) ?? null;
   const selectedDeploymentUnit = selectedDeploymentMember ? getEmpireUnit(selectedDeploymentMember.unitId) : null;
@@ -858,15 +786,16 @@ function App() {
   const canRecruitSelectedUnit = selectedRecruitUnit && (selectedRecruitUsesIngredients ? run.necromancyIngredients >= selectedRecruitCost : run.gold >= selectedRecruitCost);
 
   useEffect(() => {
-    window.localStorage.setItem(runStorageKey, JSON.stringify(run));
-  }, [run]);
+    campaignStore.retry();
+    setSaveIssue(campaignStore.issue);
+  }, [campaignStore]);
 
   useEffect(() => {
-    window.localStorage.setItem(localeStorageKey, locale);
+    try { storage().setItem(localeStorageKey, locale); } catch { /* Locale still works for this session. */ }
     document.documentElement.lang = locale;
   }, [locale]);
 
-  useEffect(() => observeLocalizedContent(document.getElementById('root'), locale), [locale]);
+  useEffect(() => !classic ? undefined : observeLocalizedContent(document.getElementById('root'), locale), [locale, screen]);
 
   useEffect(() => {
     const nextGrid = gridFromRun(run);
@@ -883,7 +812,7 @@ function App() {
     }
     setGrid(nextGrid);
     setSelectedMemberId((current) => run.army.some((member) => member.hp !== 0 && member.instanceId === current) ? current : null);
-  }, [run]);
+  }, [run, setRun]);
 
   const placedAt = (row, column) => grid.placements.find((placement) => (
     row >= placement.position.row
@@ -892,19 +821,20 @@ function App() {
     && column < placement.position.column + placement.unit.gridFootprint.columns
   ));
 
-  const selectCell = (row, column) => {
-    const member = battleReadyMembers.find((item) => item.instanceId === selectedMemberId);
+  const selectCell = (row, column, instanceId = selectedMemberId) => {
+    const member = battleReadyMembers.find((item) => item.instanceId === instanceId);
     if (!member) return;
     const unit = { ...getEmpireUnit(member.unitId), id: member.instanceId, unitId: member.unitId };
     const leadershipRequired = member.position ? deployedLeadershipUsed : deployedLeadershipUsed + unit.combat.leadershipCost;
     if (leadershipRequired > leadershipLimit) {
-      setDeploymentNotice(`Для ${unit.name} бракує ${leadershipRequired - leadershipLimit} лідерства. Виведіть когось із поля або підвищте лідерство.`);
+      setDeploymentNotice(locale === 'uk' ? `Бракує лідерства (${leadershipRequired - leadershipLimit}). Переведіть когось у резерв або підвищте лідерство.`
+        : `${unit.name} needs ${leadershipRequired - leadershipLimit} more leadership. Withdraw a soldier or raise leadership.`);
       return;
     }
     const nextGrid = moveUnit(grid, unit, { row, column });
     const placement = nextGrid.placements.find((item) => item.unit.id === unit.id);
     if (!placement || placement.position.row !== row || placement.position.column !== column) {
-      setDeploymentNotice('Ця позиція зайнята або не підходить для розміру юніта.');
+      setDeploymentNotice(locale === 'uk' ? 'Ця позиція зайнята або не підходить для розміру юніта.' : 'This position is occupied or too small for this unit.');
       return;
     }
     setDeploymentNotice('');
@@ -919,79 +849,31 @@ function App() {
   };
 
   const resolveRunBattle = (battleRun = run) => {
-    const battleLordProfile = getRunLord(battleRun);
-    const allyFormation = getTacticsFormation(battleLordProfile.tactics);
-    const fieldedMembers = battleRun.army.filter((member) => member.hp !== 0 && member.position);
-    const fieldedLeadership = fieldedMembers.reduce((total, member) => total + getEmpireUnit(member.unitId).combat.leadershipCost, 0);
-    const fieldedLeadershipLimit = battleRun.economicLimit + (battleLordProfile.attributes?.leadership ?? 0);
-    if (!battleRun.selectedPath || fieldedMembers.length === 0 || fieldedLeadership > fieldedLeadershipLimit) return;
-    const battleLord = getBattleLordStats(battleLordProfile);
-    const alliesInBattle = fieldedMembers.map((member) => {
-      const unit = { ...createUnitInstance(getEmpireUnit(member.unitId), battleLord), id: member.instanceId, unitId: member.unitId, lord: battleLord, position: member.position, tactics: member.tactics, battleCooldowns: { ...(member.battleCooldowns ?? {}) } };
-      unit.hp = member.hp ?? unit.maxHp;
-      return unit;
-    });
-    const enemyArmy = generateEnemyArmy({ pathId: battleRun.selectedPath.id, difficulty: battleRun.difficulty, seed: formationSeed(battleRun, battleRun.selectedPath) });
-    const enemyLord = getBattleLordStats(enemyArmy.lord);
-    const enemiesInBattle = enemyArmy.units.map((member) => ({ ...createUnitInstance(getEmpireUnit(member.unitId), enemyLord), id: member.id, unitId: member.unitId, position: member.position, lord: enemyLord }));
-    const battle = simulateBattle({ allies: alliesInBattle, enemies: enemiesInBattle, lord: battleLordProfile, allyFormationColumns: allyFormation.columns, enemyFormationColumns: enemyArmy.formation.columns, enemyCrystal: enemyArmy.crystal, necromancyIngredients: battleRun.necromancyIngredients, seed: battleRun.seed + battleRun.difficulty });
-    const outcome = battle.winner === 'ally' ? 'victory' : battle.winner === 'enemy' ? 'defeat' : 'draw';
-    const victory = outcome === 'victory';
-    const battleExperienceReward = battle.enemies
-      .filter((unit) => unit.hp === 0)
-      .reduce((total, unit) => total + (unit.experienceRewardOnKill ?? 0), 0);
-    const survivingUnitCount = battle.allies.filter((unit) => unit.hp > 0).length;
-    const unitExperienceReward = survivingUnitCount > 0 ? battleExperienceReward / survivingUnitCount : 0;
-    const report = {
-      victory,
-      outcome,
-      rounds: battle.round,
-      events: battle.events,
-      path: battleRun.selectedPath,
-      survivors: battle.allies.map((unit) => ({ id: unit.id, hp: Math.round(unit.hp), maxHp: Math.round(unit.maxHp) })),
-      allies: battle.allies,
-      enemies: battle.enemies,
-      faith: Math.round(battle.battleSpirit),
-      crystal: battle.allyCrystal,
-      enemyArmy,
-      battleExperienceReward,
-      unitExperienceReward,
-      survivingUnitCount,
-      unitExperienceBefore: Object.fromEntries(fieldedMembers.map((member) => [member.instanceId, member.exp ?? 0])),
-      lordLevelBefore: battleLordProfile.level ?? 1,
-      lordExperienceBefore: battleLordProfile.experience ?? 0,
-      lordExperienceReward: battleExperienceReward + (victory ? (battleRun.selectedPath.lordExperienceReward ?? 0) : 0)
-    };
-    const battleUnitByInstance = new Map(battle.allies.map((unit) => [unit.id, unit]));
-    const updatedArmy = battleRun.army.map((member) => {
-      const battleUnit = battleUnitByInstance.get(member.instanceId);
-      if (!battleUnit) return member;
-      return {
-        ...member,
-        hp: battleUnit.hp,
-        position: battleUnit.hp > 0 ? member.position : null,
-        battleCooldowns: { ...(battleUnit.battleCooldowns ?? {}) }
-      };
-    });
-    setBattlePlayback({ battle, report, victory, outcome, updatedArmy, initialAllies: alliesInBattle, initialEnemies: enemiesInBattle, allyFormation, enemyFormation: enemyArmy.formation, index: 0, speed: 1, isPaused: false, isReplay: false });
+    const encounter = resolveEncounter(battleRun, !classic);
+    if (!encounter) return;
+    const { replay, result } = encounter;
+    const { report } = replay;
+    if (!campaignStore.battle(battleRun, replay, result)) {
+      publishCampaign();
+      return;
+    }
+    publishCampaign();
+    setLastBattle(report);
+    setLastReplay(replay);
+    setBattlePlayback({ ...replay, index: 0, speed: 1, isPaused: false, isReplay: false });
   };
 
   const startBattle = (path) => {
     const battleRun = choosePath(run, path);
     if (battleRun === run) return;
-    setRun(battleRun);
+    if (battlePlayback || saveIssue || campaignStore.blocked) return;
     resolveRunBattle(battleRun);
   };
 
   useEffect(() => {
-    if (!battlePlayback) return undefined;
+    if (!battlePlayback || !classic) return undefined;
     if (battlePlayback.index >= battlePlayback.battle.events.length) {
-      if (!battlePlayback.isReplay) {
-        setLastBattle(battlePlayback.report);
-        setLastReplay({ battle: battlePlayback.battle, initialAllies: battlePlayback.initialAllies, initialEnemies: battlePlayback.initialEnemies, allyFormation: battlePlayback.allyFormation, enemyFormation: battlePlayback.enemyFormation, report: battlePlayback.report });
-        setRun((current) => finishBattle(current, { outcome: battlePlayback.outcome, army: battlePlayback.updatedArmy, battleExperienceReward: battlePlayback.report.battleExperienceReward, participatedInstanceIds: battlePlayback.initialAllies.map((unit) => unit.id), necromancyIngredients: battlePlayback.battle.allyCrystal.necromancyIngredients, defeatedEnemyCount: battlePlayback.battle.enemies.filter((unit) => unit.hp === 0).length, maxHpByInstance: Object.fromEntries(battlePlayback.battle.allies.map((unit) => [unit.id, unit.maxHp])) }));
-        setHubView('results');
-      }
+      if (!battlePlayback.isReplay) setHubView('results');
       setBattlePlayback(null);
       return undefined;
     }
@@ -1000,19 +882,28 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [battlePlayback]);
 
-  const replayLastBattle = () => {
+  const replayLastBattle = (eventIndex) => {
     if (!lastReplay) return;
-    setBattlePlayback({ ...lastReplay, index: 0, speed: 1, isPaused: false, isReplay: true });
+    setBattlePlayback({ ...lastReplay, index: 0, speed: 1, isPaused: false, isReplay: true,
+      startAtEvent: Number.isInteger(eventIndex) ? eventIndex : undefined });
   };
 
   const startNewRun = () => {
     const newRun = createRun({ lordId: selectedLordId });
-    setRun(newRun);
+    if (!campaignStore.startNew(newRun)) {
+      publishCampaign();
+      return;
+    }
+    publishCampaign();
+    setBattlePlayback(null);
     setGrid(gridFromRun(newRun));
     setLastBattle(null);
     setLastReplay(null);
     setSelectedMemberId(null);
     setSelectedTacticsMemberId(null);
+    setSelectedUnitDetailsMemberId(null);
+    setSelectedRecruitUnitId('');
+    setDeploymentNotice('');
     setSelectedRecruitCatalogId('');
     setRecruitmentPage(0);
     setShowLordDetails(false);
@@ -1020,8 +911,52 @@ function App() {
     setScreen('game');
   };
 
+  const storageStatus = <>
+    {saveIssue && <aside className="campaign-save-status campaign-save-error" role="alert"><b>{locale === 'uk' ? 'Збереження потребує уваги' : 'Saving needs attention'}</b><p>{locale === 'uk' ? saveIssue : `Your campaign has not been saved. Existing save data is preserved. Resolve the storage error and retry, or start a new campaign with a backup. ${saveIssue.match(/QuotaExceededError|SecurityError/)?.[0] ?? ''}`}</p>{!campaignStore.blocked && <button onClick={() => { campaignStore.retry(); publishCampaign(); }}>{locale === 'uk' ? 'Повторити збереження' : 'Retry saving'}</button>}<button onClick={() => setScreen('faction')}>{locale === 'uk' ? 'Новий похід із резервною копією' : 'New campaign with backup'}</button></aside>}
+    {!saveIssue && saveNotice && <aside className="campaign-save-status" role="status">{locale === 'uk' ? saveNotice : 'Campaign save restored. Previous save data is preserved; each battle result is applied once.'}</aside>}
+  </>;
+
+
+  if (!classic) {
+    const hasRun = Boolean(campaignStore.campaign.started || campaignStore.campaign.battleNumber || run.army.length || run.lordId !== 'empire_lord_henrik' || run.nextUnitNumber > 1);
+    const inspect = (member, unit) => member ? setSelectedUnitDetailsMemberId(member.instanceId) : setSelectedRecruitUnitId(unit.id);
+    const dialog = showLordDetails
+      ? screen === 'faction'
+        ? <Profile uk={locale === 'uk'} lord={getEmpireLord(selectedLordId)} onClose={() => setShowLordDetails(false)} onChoose={startNewRun} />
+        : <Profile uk={locale === 'uk'} lord={lord} run={run} onClose={() => setShowLordDetails(false)} spend={run.phase === 'hub' && !battlePlayback ? attribute => setRun(current => spendLordAttributePoint(current, attribute)) : undefined} />
+      : selectedUnitDetailsMember
+        ? <Codex initialUnit={getEmpireUnit(selectedUnitDetailsMember.unitId)} uk={locale === 'uk'} lord={lord} member={selectedUnitDetailsMember} onClose={() => setSelectedUnitDetailsMemberId(null)} />
+        : selectedRecruitUnitId
+          ? <Codex initialUnit={getEmpireUnit(selectedRecruitUnitId)} uk={locale === 'uk'} lord={lord} onClose={() => setSelectedRecruitUnitId('')} />
+          : selectedTacticsMember && <Orders uk={locale === 'uk'} member={selectedTacticsMember} unit={getEmpireUnit(selectedTacticsMember.unitId)} onClose={() => setSelectedTacticsMemberId(null)} onChange={(tactics) => setRun(current => updateArmyMember(current, selectedTacticsMember.instanceId, { tactics }))} />;
+    return <Realm
+      screen={screen} navigate={setScreen} view={hubView} setView={setHubView} run={run} setRun={setRun} hasRun={hasRun}
+      locale={locale} language={<LanguageSwitcher locale={locale} onChange={setLocale}/>} lord={lord}
+      selectedLordId={selectedLordId} setSelectedLordId={setSelectedLordId} startNewRun={startNewRun}
+      dialog={dialog} details={() => setShowLordDetails(true)} inspect={inspect} tactics={setSelectedTacticsMemberId}
+      status={storageStatus} issue={saveIssue} saveNotice={saveNotice} dismissNotice={() => setSaveNotice('')}
+      catalog={recruitableUnits} unlocks={unitUnlockProgress} nameOf={deploymentMemberName}
+      leadership={deployedLeadershipUsed} limit={leadershipLimit} ready={battleReadyMembers} deployed={deployedMembers}
+      grid={grid} placedAt={placedAt} place={selectCell} withdraw={removeFromBattlefield}
+      selected={selectedDeploymentMember} select={id => { setDeploymentNotice(''); setSelectedMemberId(id); }} notice={deploymentNotice}
+      paths={paths} enemyFor={path => generateEnemyArmy({pathId:path.id,difficulty:run.difficulty,seed:formationSeed(run,path)})}
+      canBattle={hasDeployedArmy && !saveIssue} startBattle={startBattle}
+      playback={battlePlayback} lastBattle={lastBattle} replay={replayLastBattle}
+      endPlayback={() => { setHubView('results'); setBattlePlayback(null); }}
+      proceed={() => {
+        if (campaignStore.acknowledgeResult()) { setLastBattle(null); setHubView('hub'); }
+        publishCampaign();
+      }}
+      reset={() => {
+        if (campaignStore.startNew(createRun(), false)) { setLastBattle(null); setLastReplay(null); setHubView('hub'); setSelectedMemberId(null); setDeploymentNotice(''); }
+        publishCampaign();
+      }}
+    />;
+  }
+
   if (screen === 'menu') return <main className="start-menu">
     <LanguageSwitcher locale={locale} onChange={setLocale} />
+    {storageStatus}
     <p className="eyebrow">{t('menu.eyebrow')}</p>
     <h1>{t('menu.title')}</h1>
     <p className="lead">{t('menu.lead')}</p>
@@ -1059,6 +994,7 @@ function App() {
       setLordPage(0);
     };
     return <main className="faction-select faction-command-screen">
+      {storageStatus}
       <header className="faction-command-header">
         <button className="back-menu" onClick={() => setScreen('menu')}>{t('faction.backToMenu')}</button>
         <div><p className="eyebrow">{t('faction.eyebrow')}</p><h1>{t('faction.title')}</h1></div>
@@ -1109,6 +1045,7 @@ function App() {
 
   return (
     <main className="campaign-page">
+      {storageStatus}
       <header className="campaign-header">
         <div className="campaign-title"><p className="eyebrow">{t('campaign.eyebrow')}</p><h1>{t('campaign.title')}</h1><span>{t('campaign.subtitle', { seed: run.seed })}</span></div>
         <nav className="campaign-steps" aria-label={t('campaign.progressLabel')}>
@@ -1121,14 +1058,14 @@ function App() {
       <section className={`deployment hub ${hubView === 'hub' ? 'recruitment-command' : ''}`}>
         <h2>{run.phase === 'hub' ? t('campaign.preparation') : run.phase === 'battle' ? t('campaign.selectedPath') : t('campaign.completed')}</h2>
         <div className="resource-strip" aria-label={t('campaign.resourcesLabel')}>
-          <span><small>{t('campaign.lives')}</small><b>{run.lives}</b></span>
+          <span><small>{t('campaign.lives')}</small><b>{run.lives}</b><i title={locale === 'uk' ? 'Поразка забирає 1 життя. При виснаженні лазарет повертає одного бійця з 50% HP; без нових ресурсів.' : 'A defeat costs one life. If the whole company falls, the infirmary restores one existing soldier to 50% HP, with no extra resources.'}>ⓘ</i></span>
           <span><small>{t('campaign.gold')}</small><b>{run.gold}</b></span>
           {(lord.primaryFaction === 'necropolis' || lord.secondaryFactions?.includes('necropolis')) && <span><small>{t('campaign.ingredients')}</small><b>{run.necromancyIngredients}</b></span>}
           <span><small>{t('campaign.mines')}</small><b>{run.mines} <i>+{run.mines}/{t('campaign.perVictory')}</i></b></span>
           <span><small>{t('campaign.leadership')}</small><b>{deployedLeadershipUsed}/{leadershipLimit}</b></span>
           <span><small>{t('campaign.difficulty')}</small><b>{run.difficulty}</b></span>
         </div>
-        {run.phase === 'hub' && <>
+        {run.phase === 'hub' && !battlePlayback && <>
           {hubView === 'hub' && <>
           {selectedUnitDetailsMember && <UnitDetails unit={getEmpireUnit(selectedUnitDetailsMember.unitId)} lord={lord} member={selectedUnitDetailsMember} onClose={() => setSelectedUnitDetailsMemberId(null)} />}
           <section className="garrison-panel" aria-label={recruitmentCopy.garrison}>
@@ -1272,10 +1209,11 @@ function App() {
         {lastBattle && !battlePlayback && hubView === 'results' && <section className={`battle-report battle-results-screen ${lastBattle.outcome}`} aria-live="polite">
           <p className="eyebrow">Підсумок сутички</p>
           <h3>{lastBattle.outcome === 'victory' ? 'Перемога' : lastBattle.outcome === 'draw' ? `Нічия — ліміт часу · ${BATTLE_TIME_LIMIT_SECONDS} с` : 'Поразка'}{lastBattle.outcome !== 'draw' && ` · ${lastBattle.rounds} раундів`}</h3>
+          {run.exhaustionRecovery && <p className="campaign-recovery" role="status">{locale === 'uk' ? <>Польовий лазарет повернув {getEmpireUnit(run.army.find((member) => member.instanceId === run.exhaustionRecovery.instanceId)?.unitId)?.name ?? 'бійця'} з {run.exhaustionRecovery.hp} HP. Поразка коштувала 1 життя; золото й інгредієнти не нараховано. Далі: розмістіть бійця на полі або вилікуйте його в гарнізоні.</> : <>The field infirmary restored one existing soldier to {run.exhaustionRecovery.hp} HP. Defeat cost one life; no gold or ingredients were awarded. Next: deploy the soldier or heal them in the garrison.</>}</p>}
           <p className="battle-resources">Віра: {lastBattle.faith}/100 · Сила кристала: {Math.round(lastBattle.crystal.mana)}/{lastBattle.crystal.manaMax}</p>
           {lastBattle.victory && <p>Нагорода: {formatPathReward(lastBattle.path.reward)}.</p>}
           {lastBattle.outcome === 'draw' && <p>Жодна армія не була знищена: похід продовжується без нагороди за шлях і без втрати життя.</p>}
-          {lastBattle.battleExperienceReward > 0 && <p>Досвід за переможених: +{formatStat(lastBattle.battleExperienceReward)} лорду · +{formatStat(lastBattle.unitExperienceReward)} EXP кожному з {lastBattle.survivingUnitCount} живих юнітів.</p>}
+          {lastBattle.battleExperienceReward > 0 && <p>Досвід за переможених: +{formatStat(lastBattle.battleExperienceReward)} лорду · +{formatStat(companyExperience(lastBattle,run.army))} EXP загону.</p>}
           {lastBattle.victory && run.lastUnlockedUnitId && <p>Відкрито для набору: <b>{getEmpireUnit(run.lastUnlockedUnitId)?.name}</b>.</p>}
           <div className="battle-state" aria-label="Фінальний стан бою">
             <div><h4>Імперія</h4>{lastBattle.allies.map((unit) => <BattleUnitCard key={unit.id} unit={unit} />)}</div>
@@ -1301,14 +1239,16 @@ function App() {
               {lastBattle.events.slice(0, 30).map((event, index) => <li key={`${event.round}-${index}`}><b>Р{event.round}.</b> {describeBattleEvent(event)}</li>)}
             </ol>
           </details>
-          <div className="results-actions"><button className="replay-button" onClick={replayLastBattle}>↻ Переглянути бій ще раз</button><button className="battle-button results-continue" onClick={() => { setLastBattle(null); setHubView('hub'); }}>Продовжити похід →</button></div>
+          <div className="results-actions"><button className="replay-button" onClick={replayLastBattle}>↻ Переглянути бій ще раз</button><button className="battle-button results-continue" onClick={() => { campaignStore.acknowledgeResult(); publishCampaign(); setLastBattle(null); setHubView('hub'); }}>Продовжити похід →</button></div>
         </section>}
-        {run.phase === 'game_over' && <button className="battle-button" onClick={() => setRun(createRun())}>Почати новий забіг</button>}
-        {run.phase === 'hub' && hubView !== 'results' && <button className="reset-button" onClick={() => setRun(createRun())}>Скинути забіг</button>}
-        {showLordDetails && <LordDetails lord={lord} onClose={() => setShowLordDetails(false)} onSpendAttributePoint={(attribute) => setRun((current) => spendLordAttributePoint(current, attribute))} canSpendAttributePoint={run.phase === 'hub'} />}
+        {run.phase === 'game_over' && !battlePlayback && <button className="battle-button" onClick={() => { if (campaignStore.startNew(createRun())) { setLastBattle(null); setLastReplay(null); setHubView('hub'); } publishCampaign(); }}>Почати новий забіг</button>}
+        {run.phase === 'hub' && !battlePlayback && hubView !== 'results' && <button className="reset-button" onClick={() => { if (campaignStore.startNew(createRun())) { setLastBattle(null); setLastReplay(null); setHubView('hub'); } publishCampaign(); }}>Скинути забіг</button>}
+        {showLordDetails && <LordDetails lord={lord} onClose={() => setShowLordDetails(false)} onSpendAttributePoint={(attribute) => setRun((current) => spendLordAttributePoint(current, attribute))} canSpendAttributePoint={run.phase === 'hub' && !battlePlayback} />}
       </section>
     </main>
   );
 }
 
-createRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>);
+const root = import.meta.hot?.data.root ?? createRoot(document.getElementById('root'));
+if (import.meta.hot) import.meta.hot.data.root = root;
+root.render(<StrictMode><App /></StrictMode>);

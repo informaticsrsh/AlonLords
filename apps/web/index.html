@@ -3,10 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080f19" />
+    <link rel="icon" type="image/svg+xml" href="/alon.svg" />
     <title>Alon Lords</title>
+    <style>
+      html { background: #080f19; }
+      .boot-alon { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
+        gap: 20px; background: radial-gradient(ellipse at center,#172c46,#080f19 60%);
+        color: #ffe09d; font: bold 19px Georgia,serif; letter-spacing: .26em }
+      .boot-alon img { width: 84px; filter: drop-shadow(0 0 18px #51b8e34f) }
+      @media (prefers-reduced-motion:no-preference) {
+        .boot-alon img { animation: alon-light 1.1s ease-in-out infinite alternate }
+        @keyframes alon-light { to { filter: drop-shadow(0 0 25px #51b8e3a3) } }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-alon" role="status" aria-busy="true"><img src="/alon.svg" alt="" />ALON LORDS</div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

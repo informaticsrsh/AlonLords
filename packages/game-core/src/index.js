@@ -1,10 +1,11 @@
 import { advanceBattleCooldowns, applyActionEffect, applyBattleAuras, beginTurn, evaluateFormula, regenerateCrystal, selectAutomaticAction, spendActionResources, spendCrystalResources } from './actions.js';
 import { getActionResolveMultiplier, getBattleLordStats, getLord, getLordSkillEffects, getUnitFinalizeModifiers } from './lords.js';
+import { createPresentation } from './presentation.js';
 
 export { empireUnits, getEmpireUnit, getUnit, necropolisUnits, units, unitsByFaction, validateCombatCatalog } from './catalog.js';
 export { BALANCE_REFERENCE_LORD, analyzeUnitValues, getEmpireLeadershipBands, getNecropolisBalanceCriteria, getRecruitmentCost, getUnitBalanceRecommendations, getUnitValueBreakdown, validateNecropolisBalance } from './balance.js';
 export { addLordExperience, createLordProgress, empireLords, experienceToNextLordLevel, getActionResolveMultiplier, getBattleLordStats, getEmpireLord, getLord, getLordSkillEffects, getLordStarterUnitIds, getUnitFinalizeModifiers, lords, lordsByFaction, necropolisLords, LORD_ATTRIBUTE_UPGRADES, LORD_SKILL_POINTS_PER_LEVEL, normalizeLordProgress } from './lords.js';
-export { choosePath, createDefaultTactics, createPaths, createRun, DEFAULT_ENEMY_FACTION_IDS, discardDeadUnit, evolveUnit, finishBattle, generateEnemyArmy, getEnemyPoolUnits, getEvolutionRequirements, getRecruitableUnits, getRunLord, getTacticsFormation, getUnitExperienceCap, getUnitExperienceMultiplier, getUnitUnlockProgress, HARD_BATTLE_VICTORIES_PER_UNIT_UNLOCK, healUnit, recruitUnit, reviveUnit, spendLordAttributePoint, updateArmyMember } from './run.js';
+export { choosePath, createDefaultTactics, tacticsForRank, createPaths, createRun, DEFAULT_ENEMY_FACTION_IDS, discardDeadUnit, evolveUnit, finishBattle, generateEnemyArmy, getEnemyPoolUnits, getEvolutionRequirements, getRecruitableUnits, getRunLord, getTacticsFormation, getUnitExperienceCap, getUnitExperienceMultiplier, getUnitUnlockProgress, HARD_BATTLE_VICTORIES_PER_UNIT_UNLOCK, healUnit, recruitUnit, reviveUnit, spendLordAttributePoint, updateArmyMember } from './run.js';
 export { advanceBattleCooldowns, applyActionEffect, applyBattleAuras, beginTurn, calculateDamage, evaluateFormula, expandAreaTargets, findGuardian, getAccessibleTargets, getActionUsesPerBattle, HEAL_USES_PER_BATTLE_BY_TIER, isActionUsable, regenerateCrystal, resolveAction, selectAutomaticAction, selectTargets, spendActionResources, spendCrystalResources } from './actions.js';
 export { analyzeBattle, formatBattleReport, simulateBattleLab, simulateBattleLabSeries, validateBattleScenario } from './battle-lab.js';
 
@@ -266,7 +267,7 @@ function recordNewDeaths(state, aliveBefore) {
  * Мінімальний детермінований автобій для вертикального зрізу.
  * Кожен живий юніт атакує першого живого суперника за порядком у складі.
  */
-export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_henrik'), seed = 1, maxRounds = DEFAULT_BATTLE_MAX_ROUNDS, allyFormationColumns, enemyFormationColumns, allyCrystal, enemyCrystal, necromancyIngredients = 0 }) {
+export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_henrik'), seed = 1, maxRounds = DEFAULT_BATTLE_MAX_ROUNDS, allyFormationColumns, enemyFormationColumns, allyCrystal, enemyCrystal, necromancyIngredients = 0, capturePresentation = false }) {
   const rng = createRng(seed);
   const battleLord = getBattleLordStats(lord);
   const initialAllies = allies.map((unit) => ({ ...advanceBattleCooldowns(cloneUnit(unit)), lord: unit.lord ?? battleLord, formationColumns: unit.formationColumns ?? allyFormationColumns }));
@@ -306,6 +307,7 @@ export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_he
     }
   }
 
+  const presentation = capturePresentation ? createPresentation(state) : null;
   while (!state.winner && state.round < maxRounds) {
     state.round += 1;
     const roundEnd = state.time + DEFAULT_ACTION_SPEED;
@@ -313,6 +315,7 @@ export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_he
     let turn;
     while (!state.winner && (turn = createTurnOrder(state, roundEnd)[0])) {
       const { attackers, defenders, side, attackerIndex } = turn;
+      try {
         let attacker = attackers[attackerIndex];
         state.time = attacker.nextActionAt;
         advanceCrystalTicks(state, state.time);
@@ -395,6 +398,7 @@ export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_he
                 : change.value,
               hpBefore: change.hpBefore,
               hpAfter: change.hpAfter,
+              ...(presentation && change.redirectedDamage > 0 ? { guardianId: change.guardianId, redirectedDamage: change.redirectedDamage } : {}),
               isCritical: change.critical,
               isEvaded: change.evaded ?? false,
               actionId: action.id,
@@ -435,6 +439,9 @@ export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_he
           state.winner = side;
           break;
         }
+      } finally {
+        presentation?.capture(attackers[attackerIndex].id);
+      }
     }
     advanceCrystalTicks(state, roundEnd);
     state.time = roundEnd;
@@ -445,6 +452,7 @@ export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_he
   state.summonsBySource.clear();
   return {
     ...state,
+    ...(presentation ? { presentation: presentation.frames } : {}),
     winner: state.winner ?? 'draw'
   };
 }

@@ -381,6 +381,22 @@ export function createDefaultTactics(unit) {
   };
 }
 
+// Promotion can replace every action ID. Retain priorities between shared
+// skills, but insert newly learned skills at their normal default ranks.
+// In particular, a new conditional heal must come before a repeatable strike.
+export function tacticsForRank(unit, previous) {
+  const defaults = createDefaultTactics(unit);
+  if (!previous) return defaults;
+  const saved = Array.isArray(previous.actionPriority) ? previous.actionPriority : [];
+  const shared = [...new Set(saved.filter(id => defaults.actionPriority.includes(id)))];
+  let index = 0;
+  const order = defaults.actionPriority.map(id => shared.includes(id) ? shared[index++] : id);
+  const actionRules = Object.fromEntries(order.map(id => [
+    id, { ...defaults.actionRules[id], ...previous.actionRules?.[id] }
+  ]));
+  return { ...defaults, ...previous, actionPriority: order, actionRules };
+}
+
 function createRunSeed() {
   const cryptoApi = globalThis.crypto;
   if (cryptoApi?.getRandomValues) {
@@ -524,7 +540,7 @@ export function evolveUnit(run, instanceId, targetUnitId) {
   const ingredientEvolution = usesNecromancyIngredients(source);
   if (!member || !source?.combat?.evolutions.includes(targetUnitId) || !target?.combat || !requirements || member.exp < requirements.experience || (ingredientEvolution ? (run.necromancyIngredients ?? 0) < requirements.gold : run.gold < requirements.gold)) return run;
   return {
-    ...updateArmyMember(run, instanceId, { unitId: targetUnitId, faction: target.faction, raceType: target.raceType, hp: null, exp: 0, position: null }),
+    ...updateArmyMember(run, instanceId, { unitId: targetUnitId, faction: target.faction, raceType: target.raceType, hp: null, exp: 0, position: null, tactics: tacticsForRank(target, member.tactics) }),
     ...(ingredientEvolution ? { necromancyIngredients: run.necromancyIngredients - requirements.gold } : { gold: run.gold - requirements.gold })
   };
 }
@@ -574,7 +590,7 @@ export function finishBattle(run, { victory, outcome = victory ? 'victory' : 'de
   const lastUnlockedUnitId = isHardBattleVictory
     ? selectUnitUnlock(run, hardBattleVictories, unlockedUnitIds)
     : null;
-  const recoveredArmy = experiencedArmy.map((member) => {
+  let recoveredArmy = experiencedArmy.map((member) => {
     const before = run.army.find((previous) => previous.instanceId === member.instanceId);
     const wasLostThisBattle = Number(before?.hp ?? 1) !== 0 && Number(member.hp) === 0;
     const unit = getUnit(member.unitId);
@@ -584,6 +600,21 @@ export function finishBattle(run, { victory, outcome = victory ? 'victory' : 'de
     }
     return member;
   });
+  // A remaining life promises another attempt. If this defeat exhausted the
+  // whole company, the field infirmary returns ONE existing fallen fighter.
+  // No recruitment, gold, ingredients, EXP or additional life is awarded.
+  let exhaustionRecovery = null;
+  if (isDefeat && lives > 0 && recoveredArmy.length > 0 && recoveredArmy.every((member) => member.hp === 0)) {
+    const recoverable = recoveredArmy
+      .filter((member) => Number.isFinite(maxHpByInstance instanceof Map ? maxHpByInstance.get(member.instanceId) : maxHpByInstance[member.instanceId]))
+      .sort((left, right) => getUnit(left.unitId).combat.leadershipCost - getUnit(right.unitId).combat.leadershipCost || left.instanceId.localeCompare(right.instanceId))[0];
+    if (recoverable) {
+      const maxHp = maxHpByInstance instanceof Map ? maxHpByInstance.get(recoverable.instanceId) : maxHpByInstance[recoverable.instanceId];
+      const hp = Math.max(1, Math.ceil(maxHp / 2));
+      recoveredArmy = recoveredArmy.map((member) => member.instanceId === recoverable.instanceId ? { ...member, hp, position: null } : member);
+      exhaustionRecovery = { instanceId: recoverable.instanceId, hp };
+    }
+  }
   return {
     ...run,
     lives,
@@ -599,6 +630,7 @@ export function finishBattle(run, { victory, outcome = victory ? 'victory' : 'de
     hardBattleVictories,
     lastUnlockedUnitId,
     army: recoveredArmy,
+    exhaustionRecovery,
     lordProgress,
     phase: lives > 0 ? 'hub' : 'game_over',
     selectedPath: null

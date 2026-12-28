@@ -1,0 +1,528 @@
+.realm-switches {
+  display: flex;
+  position: absolute;
+  z-index: 6;
+  top: clamp(18px, 4vh, 52px);
+  right: var(--edge);
+  gap: 9px;
+  align-items: center;
+}
+.realm .language-switcher {
+  position: static;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+  background: #0d1625db;
+  padding: 0;
+  border: 1px solid #c3ae805c;
+  border-radius: 2px;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.realm .language-switcher button {
+  height: calc(clamp(38px, 3.15vw, 52px) - 2px);
+  width: clamp(42px, 3.5vw, 56px);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.realm .language-switcher button.active {
+  background: #a57a382e;
+  box-shadow: inset 0 -2px var(--gold);
+}
+.realm .locale-flag {
+  height: 15px;
+  width: 23px;
+  border: 0;
+  border-radius: 0;
+}
+.scene-menu .atmosphere:after {
+  background:
+    linear-gradient(90deg, #030917bc, rgba(4, 11, 25, 0.69) 22%, #07132645 41%, transparent 59%),
+    linear-gradient(0deg, #07102091, transparent 30%);
+}
+.scene-menu .beacon {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 58% 18%, #66dcff7a, transparent 10%);
+  mix-blend-mode: screen;
+  animation: light 3s ease-in-out infinite alternate;
+}
+.title-scene {
+  position: absolute;
+  inset: 4% auto 4% 5%;
+  width: 39%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: clamp(24px, 4.4vh, 58px);
+  text-align: center;
+  animation: arrive 0.72s ease-out;
+}
+.title-blazon {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  filter: drop-shadow(0 4px 9px #050915);
+}
+.title-blazon .sigil {
+  width: min(13vw, 24vh);
+  margin-bottom: 0.6em;
+}
+.realm .title-blazon h1 {
+  font:
+    700 min(8.6vw, 15vh) / 0.83 Cinzel,
+    Georgia,
+    serif;
+  letter-spacing: -0.052em;
+  color: #fee09a;
+  text-align: center;
+  text-shadow: none;
+  text-transform: uppercase;
+  background: linear-gradient(#fff7cf 12%, #fec66a 42%, #a86121 50%, #ffefc2 56%, #f1c477 78%, #ac6c2d);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 1px #fff5b2) drop-shadow(0 3px #523219);
+  padding: 0.06em 0.12em;
+}
+.title-blazon h1 span {
+  display: block;
+}
+.title-blazon h1 span:first-child {
+  font-size: 0.86em;
+  letter-spacing: 0.08em;
+  padding-left: 0.08em;
+}
+.title-blazon .gold-thread {
+  width: 85%;
+  margin-top: 1.8vh;
+}
+.title-scene nav {
+  width: min(28vw, 410px);
+  display: grid;
+  justify-items: stretch;
+  gap: clamp(3px, 1vh, 12px);
+  filter: drop-shadow(0 5px 14px #030a14);
+}
+.realm .title-scene nav button {
+  font: 700 clamp(19px, min(1.75vw, 3.2vh), 32px) / 1.15 var(--display);
+  letter-spacing: 0.025em;
+}
+.title-scene .r-quiet:before,
+.title-scene .r-quiet:after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  opacity: 0.8;
+  border: 1px solid var(--gold);
+  transform: rotate(45deg);
+}
+.title-scene .r-quiet:hover:before,
+.title-scene .r-quiet:hover:after {
+  background: var(--gold);
+  box-shadow: 0 0 9px #ffc468;
+}
+.title-record {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 0.85em;
+  font-weight: 700;
+  color: var(--gold);
+  font-size: 0.88em;
+  text-shadow: 0 2px 5px #040d20;
+}
+.title-record small {
+  display: block;
+  color: var(--cream);
+  font-weight: 500;
+}
+.title-record .lord-face {
+  border-radius: 50%;
+}
+.court {
+  position: relative;
+  height: 100%;
+  isolation: isolate;
+  background: linear-gradient(105deg, #0c1c34af, #0b1627f7 55%, #080e19 96%);
+}
+.court.necropolis {
+  background: linear-gradient(105deg, #0b1626af, #0b1c26fb 55%, #060c15 96%);
+}
+.court:after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 40%;
+  pointer-events: none;
+  background: radial-gradient(circle at 75% 40%, #365d8024, transparent 63%);
+  z-index: -1;
+}
+.court-portrait {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 60%;
+  mask-image: linear-gradient(96deg, #000 57%, transparent 91%);
+  z-index: -1;
+  animation: reveal 0.48s;
+}
+.court-portrait:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #050915e3, transparent 28%);
+}
+.court-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 8%;
+  display: block;
+}
+.realm .court-back {
+  position: absolute;
+  left: var(--edge);
+  top: clamp(18px, 4vh, 52px);
+  z-index: 4;
+}
+.court-collection {
+  position: absolute;
+  bottom: 6.3%;
+  width: 50%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(12px, 1.5vw, 26px);
+  z-index: 3;
+}
+.court-collection .lord-face {
+  width: clamp(58px, min(7vw, 12vh), 142px);
+  border: 2px solid #b19772;
+  box-shadow:
+    0 0 0 3px #101522,
+    0 8px 20px #03050ae6;
+  transition:
+    filter 0.2s,
+    translate 0.2s;
+  filter: brightness(0.72);
+}
+.court-collection button:hover .lord-face,
+.court-collection button[aria-pressed='true'] .lord-face {
+  filter: none;
+  translate: 0 -7%;
+}
+.court-collection button[aria-pressed='true'] .lord-face {
+  border-color: #ffe790;
+  box-shadow:
+    0 0 0 3px #59422c,
+    0 0 0 4px #ffdd90,
+    0 0 24px #ffb64777;
+}
+.court-collection button[aria-pressed='true'] {
+  position: relative;
+}
+.court-collection button[aria-pressed='true']:after {
+  content: '';
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  bottom: 1px;
+  left: calc(50% - 6px);
+  transform: rotate(45deg);
+  background: var(--gold);
+  box-shadow: 0 0 0 2px #5f4026;
+}
+.court-scroll {
+  position: absolute;
+  inset: calc(4vh + clamp(42px, 3.15vw, 52px)) 0 2% 54%;
+  overflow: auto;
+  display: flex;
+  padding: 1.5vh 5.5% 2.4vh 0;
+}
+.court-info {
+  margin: auto 0;
+  width: 100%;
+  max-width: 850px;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 2.3vh, 32px);
+}
+.court-info nav {
+  display: flex;
+  gap: 2.5em;
+  border-bottom: 1px solid var(--rule);
+}
+.court-info nav button,
+.chronicle header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0 0 0.75em;
+  font-size: 1.03em;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+}
+.court-info nav button[aria-pressed='true'],
+.chronicle header button[aria-pressed='true'] {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.court-description {
+  animation: arrive 0.28s;
+  display: grid;
+  gap: clamp(9px, 1.7vh, 23px);
+}
+.court-info h1 {
+  font-size: clamp(32px, min(3.9vw, 6.8vh), 78px);
+  line-height: 1.04;
+  text-wrap: balance;
+}
+.court-description p {
+  color: var(--muted);
+  line-height: 1.6;
+  max-width: 47em;
+}
+.court-skill {
+  display: flex;
+  gap: 1.45em;
+  padding: 1.1em 0 0.15em 0.55em;
+  align-items: start;
+  border-top: 1px solid var(--rule);
+}
+.court-skill h3 {
+  color: var(--gold);
+  margin-bottom: 0.28em;
+}
+.court-skill p {
+  font-size: 0.92em;
+}
+.r-rune {
+  display: grid;
+  place-items: center;
+  width: 2.45em;
+  aspect-ratio: 1;
+  flex: none;
+  transform: rotate(45deg);
+  border: 1px solid var(--brass);
+  margin: 0.5em 0.3em 0 0;
+  box-shadow: inset 0 0 0 3px #0c1623;
+  background: #32465a;
+}
+.r-rune .insignia {
+  transform: rotate(-45deg);
+  font-size: 1.22em;
+}
+.realm .court-lore {
+  color: var(--blue);
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  justify-self: start;
+  font-size: 0.95em;
+}
+.court-units {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 1em 0;
+  border-block: 1px solid var(--rule);
+}
+.court-units .kicker {
+  line-height: 1.55;
+  max-width: 15em;
+}
+.court-units > div,
+.court-commands {
+  display: flex;
+  gap: 0.7em;
+}
+.court-units .soldier-face {
+  width: clamp(40px, 3.7vw, 74px);
+}
+.court-commands button {
+  flex: 1;
+  white-space: nowrap;
+}
+.court-commands .r-gold {
+  flex: 1.4;
+}
+@media (max-width: 1000px) {
+  .court-scroll {
+    left: 49%;
+    padding-right: 3%;
+  }
+  .court-info nav {
+    gap: 1.2em;
+  }
+  .court-commands button {
+    padding: 0.6em 1em;
+  }
+  .title-scene nav {
+    width: 34vw;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .realm-switches,
+  .realm .court-back {
+    top: 18px;
+  }
+  .scene-menu .horizon {
+    object-position: 75% 50%;
+  }
+  .scene-menu .atmosphere:after {
+    background: linear-gradient(0deg, #030816f7 5%, #050d1cba 35%, transparent 77%);
+  }
+  .title-scene {
+    inset: auto 0 7%;
+    width: 100%;
+    gap: 2.5vh;
+  }
+  .title-scene nav {
+    width: 72vw;
+  }
+  .title-blazon .sigil {
+    width: 24vw;
+  }
+  .realm .title-blazon h1 {
+    font-size: min(16vw, 9.5vh);
+  }
+  .title-blazon .gold-thread {
+    width: 65vw;
+  }
+  .title-record {
+    font-size: 12px;
+  }
+  .title-scene nav button {
+    font-size: 21px;
+  }
+  .court-portrait {
+    width: 100%;
+    top: 32px;
+    height: calc(44% - 25px);
+    mask-image: linear-gradient(transparent, #000 14% 58%, transparent 100%);
+  }
+  .court-portrait img {
+    object-position: 50% 3%;
+  }
+  .court-collection {
+    top: 31%;
+    bottom: auto;
+    width: 100%;
+  }
+  .court-collection .lord-face {
+    width: clamp(40px, 6.7vh, 68px);
+  }
+  .court-scroll {
+    inset: 40% 0 0;
+    padding: 1.1vh 6% 3vh;
+  }
+  .court-info {
+    gap: 12px;
+  }
+  .court-info > .kicker {
+    display: none;
+  }
+  .court-info nav {
+    justify-content: center;
+  }
+  .court-description h1 {
+    font-size: 28px;
+  }
+  .court-description p {
+    font-size: 13px;
+  }
+  .court-skill {
+    gap: 0.8em;
+  }
+  .court-units {
+    padding: 9px 0;
+  }
+  .court-units .soldier-face {
+    width: 9vw;
+  }
+  .court-units > div {
+    gap: 6px;
+  }
+  .court-commands {
+    position: sticky;
+    bottom: -3vh;
+    background: #09121dfc;
+    padding: 10px 0 20px;
+    box-shadow: 0 -10px 18px #09121d;
+  }
+}
+@media (max-height: 565px) and (orientation: landscape) {
+  .title-scene {
+    gap: 2vh;
+  }
+  .title-blazon .sigil {
+    width: 17vh;
+    margin: 0;
+  }
+  .title-scene nav button {
+    font-size: 16px;
+  }
+  .realm-switches {
+    top: 14px;
+  }
+  .realm .language-switcher button {
+    height: 30px;
+  }
+  .court-info > .kicker {
+    display: none;
+  }
+  .court-scroll {
+    inset: 58px 0 0 49%;
+  }
+  .court-info h1 {
+    font-size: 26px;
+  }
+  .court-collection .lord-face {
+    width: 44px;
+  }
+}
+
+/* Leave space for the current lord and the lower menu on short displays. */
+@media (max-height: 680px) {
+  .title-scene:has(.title-record) {
+    gap: 1.5vh;
+  }
+  .title-scene:has(.title-record) .gold-thread {
+    margin-top: 0.5vh;
+  }
+  .realm .title-scene nav button {
+    padding-block: 0.3em;
+    min-height: 36px;
+  }
+  .title-record .lord-face {
+    width: 3em;
+  }
+}
+@media (max-height: 465px) and (orientation: landscape) {
+  .realm .title-scene nav button {
+    font-size: 16px;
+    min-height: 32px;
+  }
+  .title-scene:has(.title-record) .title-blazon .sigil {
+    display: none;
+  }
+  .title-scene .title-record {
+    display: none;
+  }
+  .title-scene nav {
+    width: max(31vw, 190px);
+    gap: 2px;
+  }
+  .title-blazon .gold-thread {
+    margin-top: 0.4vh;
+  }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  .realm .title-blazon h1 {
+    font-size: 13vh;
+  }
+  .title-blazon .sigil {
+    display: none;
+  }
+}
