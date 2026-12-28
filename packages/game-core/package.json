@@ -4,7 +4,8 @@
   "type": "module",
   "exports": "./src/index.js",
   "scripts": {
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:combat": "vitest run test/combatCatalog.contract.test.js"
   },
   "devDependencies": {
     "vitest": "^3.2.4"

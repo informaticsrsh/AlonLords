@@ -1,0 +1,65 @@
+.realm-layer,
+.realm-options {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  background: #0a1421;
+}
+.realm-options {
+  color: var(--cream);
+  isolation: isolate;
+  background:
+    linear-gradient(90deg, #050c18bc, #060d19f5 40% 60%, #060d18aa),
+    url('/art/realm/crowns.webp') center/cover;
+}
+.realm-options > .r-icon {
+  position: absolute;
+  right: var(--edge);
+  top: 3vh;
+  z-index: 2;
+}
+.r-options-scroll {
+  display: flex;
+  height: 100%;
+  overflow: auto;
+  padding: 48px 0;
+}
+.r-options-scroll > div {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: clamp(12px, 2.2vh, 22px);
+  margin: auto;
+  text-align: center;
+  width: min(86vw, 425px);
+}
+.r-options-scroll :is(h2, h3) {
+  margin: 0;
+}
+.r-options-scroll .language-switcher,
+.r-options-scroll .sigil {
+  align-self: center;
+}
+.r-options-scroll .sigil {
+  width: 125px;
+}
+.realm-options .pref-toggle {
+  padding: 0.8em 0.4em;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-block-end: 1px solid var(--rule);
+}
+.pref-toggle i {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--gold);
+  transform: rotate(45deg);
+  margin-right: 0.5em;
+}
+.pref-toggle[aria-pressed='true'] i {
+  background: var(--gold);
+  box-shadow: inset 0 0 0 4px #141822;
+}

@@ -1,0 +1,689 @@
+.realm .annex {
+  --rim: clamp(16px, 3vw, 70px);
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  display: grid;
+  grid-template-columns: 1fr minmax(308px, 29vw);
+  grid-template-rows: auto minmax(0, 1fr);
+  background:
+    linear-gradient(104deg, #060d1df2 5%, #0a1629df 55%, #081325a6),
+    url('/art/realm/encampment.webp') center/cover;
+}
+.spectral .annex {
+  background-image: linear-gradient(112deg, #040f1cf2 5%, #091625d4 60%, #081325a6), url('/art/realm/crypt.webp');
+}
+.annex-heading {
+  grid-column: 1/-1;
+  padding: clamp(12px, 2.8vh, 34px) var(--rim);
+  display: flex;
+  align-items: center;
+  gap: 1.3em;
+  border-bottom: 1px solid var(--rule);
+  background: linear-gradient(90deg, #0e1c2df5, #07101dde);
+}
+.annex-heading h2 {
+  flex: 1;
+  font-size: 1.9em;
+  color: var(--gold);
+}
+.annex-heading > span {
+  color: var(--muted);
+}
+.tree-field {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: 3vh var(--rim) 6vh;
+  min-height: 0;
+  min-width: 0;
+}
+.tree-ranks {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  justify-items: center;
+  color: var(--gold);
+  font: 700 1.22em var(--display);
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 1vh;
+}
+.tree-map {
+  position: relative;
+  container-type: size;
+}
+.tree-map > svg {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.tree-map path {
+  stroke: #809db2;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  fill: none;
+  opacity: 0.6;
+}
+.tree-map path.lit {
+  stroke: #fad781;
+  stroke-width: 3;
+  opacity: 1;
+  filter: drop-shadow(0 0 4px #e0ae56);
+}
+.tree-map .branch {
+  display: grid;
+  justify-items: center;
+  position: absolute;
+  translate: -50% -50%;
+  width: 24%;
+}
+.tree-map .branch .soldier-face {
+  width: min(10cqw, 13cqh);
+  border-radius: 50%;
+  border: 2px solid #7b8d9c;
+  outline: 3px solid #0b1420;
+  transition: scale 0.2s;
+}
+.tree-map .branch .soldier-face i {
+  bottom: 0;
+  right: 50%;
+  transform: translateX(50%);
+  padding-inline: 10%;
+  line-height: 1.25;
+}
+.tree-map .branch.lit .soldier-face {
+  border-color: var(--gold);
+}
+.tree-map .branch.mine .soldier-face {
+  outline-color: #478aca;
+}
+.tree-map .branch:is(:hover, [aria-pressed='true']) .soldier-face {
+  scale: 1.06;
+  outline: 2px solid #f7d27f;
+  box-shadow: 0 0 20px #ffd0676b;
+}
+.tree-map .branch > span:nth-child(2) {
+  position: absolute;
+  top: calc(100% + 0.64em);
+  max-width: 100%;
+  font-size: clamp(12px, min(1.12vw, 1.85vh), 19px);
+  line-height: 1.2;
+  text-shadow: 0 2px 3px #000;
+}
+.tree-map .branch[aria-pressed='true'] > span:nth-child(2) {
+  color: var(--gold);
+}
+.tree-map .branch > small {
+  position: absolute;
+  bottom: calc(100% + 1.2em);
+  color: var(--blue);
+  font-size: 0.82em;
+}
+.tree-info {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 0;
+  padding: 3vh var(--rim) 5vh;
+  gap: 2.8vh;
+  background: linear-gradient(180deg, #0812247a, #07101ef5 74%);
+  border-left: 1px solid var(--rule);
+}
+.tree-soldier {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  background: radial-gradient(ellipse closest-side at 50% 68%, #5696b655, transparent);
+}
+.tree-soldier:after {
+  content: '';
+  position: absolute;
+  inset: auto 12% -3% 12%;
+  height: 9%;
+  background: radial-gradient(ellipse, #000b, transparent 70%);
+}
+.tree-soldier .practice-actor {
+  height: 100%;
+  filter: drop-shadow(0 6px 5px #0008);
+  z-index: 1;
+  animation: arrive 0.25s;
+}
+.tree-stats {
+  text-align: center;
+  max-height: 51%;
+  overflow: auto;
+}
+.tree-stats h3 {
+  font-size: clamp(20px, 1.98vw, 38px);
+  margin: 0.36em 0 0.6em;
+}
+.tree-base {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  padding: 0.68em 0;
+  border-block: 1px solid var(--rule);
+  font-weight: 800;
+}
+.tree-base span,
+.tree-stats .tree-cost {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  justify-content: center;
+}
+.tree-abilities {
+  padding-top: 0.7em;
+  display: grid;
+  gap: 0.36em;
+  color: var(--muted);
+  font-size: 0.95em;
+}
+.tree-abilities b,
+.tree-cost {
+  color: var(--gold);
+}
+.tree-cost {
+  font-weight: 800;
+  padding-top: 0.5em;
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  .realm .tree {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr) minmax(180px, 29%);
+  }
+  .annex-heading {
+    padding: 12px 16px;
+    gap: 12px;
+  }
+  .annex-heading h2 {
+    font-size: 1.45em;
+  }
+  .annex-heading > span {
+    display: none;
+  }
+  .tree-field {
+    padding: 8px 6px 34px;
+  }
+  .tree-ranks {
+    font-size: 14px;
+  }
+  .tree-map .branch .soldier-face {
+    width: min(13cqw, 12cqh);
+  }
+  .tree-map .branch > span:nth-child(2) {
+    top: calc(100% + 5px);
+    font-size: clamp(10px, 2.5vw, 15px);
+    overflow-wrap: anywhere;
+    max-height: 3.6em;
+    overflow: hidden;
+  }
+  .tree-map .branch > small {
+    font-size: 10px;
+  }
+  .tree-info {
+    display: grid;
+    grid-template-columns: 31% 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding: 12px 16px 15px;
+    gap: 10px;
+    border: 0;
+    border-top: 1px solid var(--rule);
+  }
+  .tree-soldier {
+    grid-row: 1/-1;
+  }
+  .tree-stats {
+    max-height: none;
+    font-size: 12px;
+  }
+  .tree-stats h3 {
+    font-size: 18px;
+    margin: 0.28em 0;
+  }
+  .tree-stats .kicker {
+    font-size: 9px;
+  }
+  .tree-base {
+    padding: 0.38em 0;
+  }
+  .tree-abilities {
+    padding-top: 0.38em;
+  }
+  .tree-info .r-gold {
+    min-height: 36px;
+  }
+}
+@media (max-height: 575px) and (orientation: landscape) {
+  .realm .tree {
+    grid-template-columns: 1fr 30%;
+  }
+  .tree-field {
+    padding: 5px 14px 28px;
+  }
+  .annex-heading {
+    padding: 7px 12px;
+  }
+  .annex-heading h2 {
+    font-size: 1.4em;
+  }
+  .tree-ranks {
+    font-size: 11px;
+    padding: 0;
+  }
+  .tree-map .branch > span:nth-child(2) {
+    font-size: 10px;
+    top: calc(100% + 3px);
+  }
+  .tree-info {
+    gap: 8px;
+    padding: 8px 13px 10px;
+  }
+  .tree-stats {
+    font-size: 11px;
+  }
+  .tree-stats h3 {
+    font-size: 16px;
+    margin: 0.24em 0;
+  }
+  .tree-base {
+    padding: 0.32em;
+  }
+}
+.realm .codex {
+  grid-template-columns: 38% 1fr;
+  background-image: linear-gradient(90deg, #06101d30, #071225f5 42%, #070d1bed), url('/art/realm/encampment.webp');
+}
+.codex.necropolis {
+  background-image: linear-gradient(90deg, #050f1526, #07131bf2 42%, #040b13ed), url('/art/realm/crypt.webp');
+}
+.codex-stage {
+  position: relative;
+  min-height: 0;
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  padding: 0 0 6vh var(--rim);
+}
+.codex-stage:before {
+  content: '';
+  position: absolute;
+  inset: auto 9% 21% 9%;
+  height: 8%;
+  background: radial-gradient(ellipse, #000a, transparent 68%);
+}
+.codex-stage .practice-actor {
+  position: absolute;
+  bottom: 25%;
+  height: 67%;
+  width: 92%;
+  filter: drop-shadow(0 12px 7px #050b19b3);
+  animation: arrive 0.28s;
+}
+.codex-ledger {
+  padding: 5dvh 6vw 7dvh 4vw;
+  overflow: auto;
+  min-width: 0;
+  overscroll-behavior: contain;
+  animation: arrive 0.22s;
+}
+.codex-ledger h2 {
+  font-size: clamp(30px, 3.2vw, 63px);
+  margin: 0.35em 0 0.65em;
+}
+.ledger-values,
+.ledger-member,
+.ledger-ability,
+.ledger-passive {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+.ledger-values {
+  padding: 0.85em 0;
+  border-block: 1px solid var(--rule);
+  gap: 1.3em;
+}
+.ledger-values div {
+  flex: auto;
+  display: grid;
+  gap: 0.28em;
+  border-right: 1px solid var(--rule);
+}
+.ledger-values div:last-child {
+  border: 0;
+}
+.ledger-values small,
+.ledger-ability p,
+.ledger-passive,
+.codex-ledger details small {
+  color: var(--muted);
+}
+.ledger-values b {
+  font-size: 1.27em;
+}
+.ledger-values b .insignia {
+  margin-right: 0.5em;
+  width: 1.15em;
+}
+.ledger-member {
+  padding-top: 1.1em;
+  font-size: 0.92em;
+}
+.ledger-member .realm-bar {
+  flex: 1;
+}
+.codex-ledger h3.kicker {
+  margin: 2.4em 0 1em;
+}
+.ledger-ability .ability-mark {
+  width: 3.25em;
+}
+.ledger-ability > div {
+  min-width: 0;
+  flex: 1;
+}
+.ledger-ability h3 {
+  font-size: 1.31em;
+  margin-bottom: 0.22em;
+}
+.ledger-ability p,
+.ledger-ability small {
+  font-size: 0.92em;
+}
+.ledger-ability small {
+  color: var(--blue);
+}
+.ledger-ability strong {
+  color: var(--gold);
+  font: 700 1.8em var(--display);
+}
+.ledger-ability {
+  border-bottom: 1px solid #8592a531;
+  padding: 0.83em 0.48em;
+  gap: 1.6em;
+}
+.ledger-passive {
+  margin: 0.68em 0;
+}
+.codex-ledger details {
+  margin-top: 2em;
+  font-size: 0.95em;
+}
+.codex-ledger summary {
+  padding: 0.92em 0;
+  cursor: pointer;
+  border-block: 1px solid var(--rule);
+  color: var(--blue);
+}
+.codex-ledger details p {
+  margin: 1.2em 0;
+  font-weight: 700;
+}
+.ledger-formula {
+  display: block;
+  color: var(--gold);
+  font-size: 0.97em;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .realm .codex {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 27% minmax(0, 1fr);
+    background-position: center 70%;
+    background-size: cover;
+    background-image:
+      linear-gradient(0deg, #060f1ef7 40%, #0a1221c9 69%, #07101a26 88%), url('/art/realm/encampment.webp');
+  }
+  .codex.necropolis {
+    background-image:
+      linear-gradient(0deg, #040c14fa 45%, #081721de 68%, transparent), url('/art/realm/crypt.webp');
+  }
+  .codex-stage {
+    display: flex;
+    align-items: end;
+    justify-content: end;
+    padding: 12px 16px;
+  }
+  .codex-stage .practice-actor {
+    height: 98%;
+    width: 45%;
+    bottom: 0;
+    left: 0;
+  }
+  .codex-stage:before {
+    bottom: -3%;
+    left: 2%;
+    width: 42%;
+  }
+  .codex-stage .r-gold {
+    font-size: 13px;
+    margin-right: 0;
+    max-width: 53%;
+    padding: 0.6em 1.3em;
+  }
+  .codex-ledger {
+    padding: 1.4em 1.3em 3em;
+  }
+  .ledger-values {
+    gap: 0.55em;
+  }
+  .ledger-values b {
+    font-size: 1.03em;
+  }
+  .ledger-values small {
+    font-size: 0.76em;
+  }
+  .ledger-values b .insignia {
+    margin-right: 0.22em;
+  }
+  .ledger-ability {
+    font-size: 0.94em;
+    gap: 1.3em;
+  }
+  .ledger-member {
+    font-size: 0.85em;
+  }
+}
+@media (max-height: 575px) and (orientation: landscape) {
+  .codex-stage {
+    padding: 0 0 3vh;
+  }
+  .codex-stage .practice-actor {
+    height: 72%;
+    bottom: 21%;
+  }
+  .codex-ledger {
+    padding: 5vh 4vw;
+  }
+  .ledger-values {
+    gap: 0.8em;
+  }
+}
+.realm .orders {
+  grid-template-columns: 33% 1fr;
+  background-image: linear-gradient(90deg, #08122255, #071224f5 35%, #070d19eb), url('/art/realm/encampment.webp');
+}
+.spectral .orders {
+  background-image: linear-gradient(90deg, #06101b55, #071820f0 35%, #040c16eb), url('/art/realm/crypt.webp');
+}
+.orders-stage {
+  position: relative;
+  min-height: 0;
+}
+.orders-stage img {
+  position: absolute;
+  inset: auto 4% 21%;
+  height: 67%;
+  width: 92%;
+  object-fit: contain;
+  object-position: 50% 100%;
+  filter: drop-shadow(0 10px 7px #060916ba);
+}
+.orders-book {
+  padding: 3vh 5vw 3vh 4vw;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1.3em;
+}
+.orders-book nav {
+  display: flex;
+  gap: 2.2em;
+  border-bottom: 1px solid var(--rule);
+}
+.orders-book nav button {
+  font-size: 1.15em;
+  padding: 0.55em 0;
+  border-bottom: 2px solid transparent;
+}
+.orders-book nav button[aria-pressed='true'] {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.orders-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  min-height: 0;
+  padding-right: 0.9em;
+  animation: arrive 0.19s;
+}
+.orders-scroll p {
+  font-size: 0.94em;
+  color: var(--muted);
+}
+.orders-scroll ol {
+  list-style: none;
+}
+.orders-scroll li {
+  border-bottom: 1px solid #a8b3ce42;
+  padding: 1.23em 0;
+}
+.order-row {
+  display: flex;
+  gap: 0.8em;
+  align-items: center;
+}
+.order-row > b {
+  display: grid;
+  place-items: center;
+  color: var(--gold);
+  font: 700 1.32em var(--display);
+  width: 1.7em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--rule);
+  background: #142338;
+}
+.order-row h3 {
+  flex: 1;
+  font-size: 1.4em;
+}
+.order-row .r-icon .insignia {
+  rotate: -90deg;
+}
+.order-row .r-icon:last-child .insignia {
+  rotate: 90deg;
+}
+.order-body {
+  padding-left: 3em;
+}
+.order-rules {
+  display: flex;
+  gap: 0.8em 1.5em;
+  flex-wrap: wrap;
+  padding-top: 1.2em;
+}
+.order-rules label {
+  display: grid;
+  gap: 0.4em;
+  font-size: 0.89em;
+  color: var(--blue);
+  font-weight: 600;
+  max-width: 100%;
+}
+.order-rules select,
+.order-rules input {
+  display: block;
+  border: 1px solid #617287;
+  background: #0c1a2e;
+  color: var(--cream);
+  font:
+    600 1.05em Manrope,
+    sans-serif;
+  padding: 0.45em;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 1px;
+}
+.order-rules input {
+  width: 6em;
+}
+.orders-book footer {
+  display: flex;
+  gap: 1.5em;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--rule);
+  padding-top: 1em;
+}
+.orders-book footer .r-gold {
+  min-width: 35%;
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  .realm .orders {
+    grid-template-columns: 1fr;
+    background-image: linear-gradient(#071420ec, #070e1df5), url('/art/realm/encampment.webp');
+  }
+  .orders-stage {
+    display: none;
+  }
+  .orders-book {
+    padding: 0 4vw 12px;
+    gap: 1em;
+  }
+  .orders-book nav {
+    gap: 1.35em;
+    font-size: 0.9em;
+  }
+  .order-row h3 {
+    font-size: 1.25em;
+    overflow-wrap: anywhere;
+  }
+  .order-row .ability-mark {
+    width: 1.5em;
+  }
+  .order-row {
+    gap: 0.44em;
+  }
+  .order-row .r-icon {
+    width: 33px;
+  }
+  .order-body {
+    padding: 4px 0;
+  }
+  .order-rules {
+    gap: 10px;
+  }
+  .orders-scroll p {
+    font-size: 12px;
+  }
+  .orders-book footer {
+    font-size: 0.9em;
+    gap: 6px;
+  }
+}
+@media (max-height: 565px) and (orientation: landscape) {
+  .orders-book {
+    padding: 0 2vw 8px;
+    gap: 0.6em;
+  }
+  .orders-book footer {
+    padding-top: 4px;
+  }
+}

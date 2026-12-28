@@ -1,0 +1,805 @@
+.camp-header {
+  height: var(--hud);
+  z-index: 4;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 7px var(--edge) 0;
+  background: linear-gradient(180deg, #050913fc, #101c2bec);
+  border-bottom: 1px solid var(--rule);
+  box-shadow: 0 7px 25px #050b17aa;
+}
+.realm .commander,
+.purse,
+.purse > span,
+.realm .cost,
+.r-abilities div,
+.r-xp,
+.muster-list button,
+.company-roll button {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+}
+.realm .commander {
+  text-align: left;
+}
+.realm .commander .lord-face {
+  width: clamp(48px, 7dvh, 80px);
+  border-radius: 50%;
+  border: 2px solid #e3c07a;
+  box-shadow:
+    0 0 0 3px #0b1729,
+    0 0 0 4px #a2824d;
+}
+.commander > span:last-child {
+  font: 700 1.17em/1.12 var(--display);
+}
+.commander small {
+  display: block;
+  font:
+    700 0.7em/1.4 Manrope,
+    sans-serif;
+  color: var(--gold);
+  margin-top: 3px;
+}
+.purse {
+  gap: clamp(12px, 2.2vw, 46px);
+  font-weight: 800;
+  font-size: 1.15em;
+  line-height: 1.2;
+}
+.purse > span {
+  gap: 0.52em;
+}
+.purse small {
+  display: block;
+  font-size: 0.68em;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+.purse .insignia {
+  width: 1.48em;
+  height: 1.48em;
+  filter: drop-shadow(0 2px 3px #000);
+}
+.camp {
+  position: absolute;
+  inset: var(--hud) 0 var(--dock);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 2.6vh var(--edge);
+  isolation: isolate;
+}
+.scene-hub .atmosphere:after {
+  background:
+    linear-gradient(90deg, #050e1cbb 2%, #050c1877 25%, transparent 41% 56%, #08121ed9 76%, #050c19fa 100%),
+    linear-gradient(0deg, #050b1a 0%, transparent 30%);
+}
+.dais {
+  position: absolute;
+  z-index: -1;
+  inset: 0 31% 16% 28%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+  animation: arrive 0.28s;
+}
+.dais .practice-actor {
+  height: min(52dvh, 44vw);
+  filter: drop-shadow(4px 5px 3px #0711257d);
+}
+.dais i {
+  position: absolute;
+  bottom: -3%;
+  width: 73%;
+  height: 9%;
+  background: radial-gradient(ellipse, #100e1aeb, transparent 68%);
+}
+.dais:before {
+  content: '';
+  position: absolute;
+  inset: -5% 0;
+  background: radial-gradient(ellipse, #ffdc8c45 0%, transparent 63%);
+  animation: light 3s alternate infinite;
+}
+.realm .roster-toggle {
+  display: none;
+}
+.company,
+.recruit-review {
+  width: 26%;
+  position: relative;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  animation: arrive 0.4s;
+}
+.company {
+  background: linear-gradient(115deg, #0b1523f0 15%, #0c1826c9 87%, #111929db);
+  border: 1px solid var(--rule);
+  box-shadow:
+    inset 0 0 0 4px #060e18b0,
+    0 10px 28px #0205126e;
+  padding: clamp(13px, 1.6vw, 32px);
+}
+.company:before,
+.company:after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -5px;
+  background: var(--gold);
+  border: 2px solid #443626;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+}
+.company:after {
+  top: auto;
+  bottom: -5px;
+}
+.company header,
+.company footer,
+.review-kind {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+}
+.company header {
+  padding-bottom: 1em;
+  border-bottom: 1px solid var(--rule);
+}
+.company header h2 {
+  font-size: 1.64em;
+}
+.company header b,
+.company footer strong {
+  font: 700 1.1em var(--display);
+  color: var(--gold);
+}
+.company-roll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -0.35em;
+  padding: 0.2em 0.35em;
+}
+.no-company {
+  display: grid;
+  justify-items: center;
+  gap: 0.8em;
+  padding: 4vh 0.3em;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.95em;
+}
+.no-company .insignia {
+  height: 3.1em;
+  width: 3.1em;
+  stroke-width: 1;
+}
+.no-company h3 {
+  color: var(--gold);
+}
+.company footer {
+  border-top: 1px solid var(--rule);
+  padding-top: 1.2em;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.company footer strong {
+  font-size: 1.5em;
+}
+.company-roll button,
+.muster-list button {
+  padding: 0.72em 0.22em;
+  text-align: left;
+  width: 100%;
+  font-size: 0.94em;
+  border-bottom: 1px solid #c1cace25;
+}
+.company-roll button > span:nth-child(2),
+.muster-list button > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.3em;
+}
+.company-roll button b,
+.muster-list button b,
+.recruit-review h2 {
+  overflow-wrap: anywhere;
+}
+.company-roll button:last-child {
+  border: 0;
+}
+.company-roll button[aria-pressed='true'],
+.muster-list button[aria-pressed='true'] {
+  background: linear-gradient(90deg, #ba782134, transparent);
+  color: var(--gold);
+}
+.company-roll small,
+.muster-list small {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.company-roll button > .insignia {
+  width: 1.12em;
+}
+.recruit-review {
+  width: 31%;
+  text-shadow: 0 2px 5px #030812;
+}
+.review-copy {
+  overflow: auto;
+  padding: 5px 0.3em 4px 0;
+  overscroll-behavior: contain;
+}
+.review-kind .r-icon {
+  width: 32px;
+}
+.recruit-review h2 {
+  font-size: clamp(28px, min(3.1vw, 5.9dvh), 68px);
+  margin: 0.25em 0;
+  text-wrap: balance;
+}
+.recruit-review .role {
+  font-size: 0.95em;
+  color: var(--muted);
+  font-weight: 700;
+}
+.role span {
+  font-size: 0.6em;
+  color: var(--gold);
+  margin: 0 1em;
+  vertical-align: middle;
+}
+.recruit-numbers {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1fr;
+  border-block: 1px solid var(--rule);
+  padding: 1.9vh 0;
+  margin: 2.6vh 0;
+}
+.recruit-numbers > span {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-items: center;
+  gap: 0.18em 0.42em;
+  border-right: 1px solid var(--rule);
+  text-align: center;
+}
+.recruit-numbers > span:last-child {
+  border-right: 0;
+}
+.recruit-numbers b {
+  font-size: 1.15em;
+}
+.recruit-numbers small {
+  grid-column: span 2;
+  color: var(--muted);
+}
+.r-abilities {
+  display: grid;
+  gap: 0.55em;
+}
+.r-abilities div {
+  font-weight: 700;
+}
+.r-abilities .ability-mark {
+  width: 1.75em;
+}
+.r-abilities b {
+  color: var(--gold);
+  margin-left: auto;
+}
+.r-xp {
+  color: var(--blue);
+  font-weight: 700;
+  font-size: 0.85em;
+  margin-bottom: 1em;
+}
+.r-xp .realm-bar {
+  flex: 1;
+}
+.realm .r-upgrade {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  width: 100%;
+  margin-top: 0.5em;
+  padding-top: 0.6em;
+  border-top: 1px solid var(--rule);
+  font-size: 0.93em;
+  text-align: left;
+}
+.r-upgrade .soldier-face {
+  width: 3em;
+}
+.r-upgrade small {
+  display: flex;
+  gap: 0.35em;
+  align-items: center;
+  color: var(--muted);
+}
+.r-upgrade small .insignia {
+  margin-left: 0.55em;
+}
+.realm .r-upgrade:disabled {
+  opacity: 0.7;
+}
+.realm .r-upgrade:enabled .soldier-face {
+  border-color: var(--gold);
+  box-shadow: 0 0 12px #ffc7594f;
+}
+.r-upgrade:enabled:hover .soldier-face {
+  filter: brightness(1.24);
+}
+.r-upgrade .cost {
+  margin-left: auto;
+}
+.realm .cost {
+  gap: 0.35em;
+  font-weight: 800;
+}
+.review-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 0.7em;
+  margin-top: clamp(10px, 3dvh, 36px);
+}
+.review-actions button {
+  padding: 0.65em 1em;
+}
+.camp-footer,
+.march-actions {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 0 var(--edge);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5em;
+  background: linear-gradient(0deg, #060e1afc, #0c1625f2 76%, #0f1929dc);
+  border-top: 1px solid var(--rule);
+}
+.camp-footer {
+  height: var(--dock);
+  bottom: calc(-1 * var(--dock));
+  padding-bottom: 5px;
+}
+.catalog {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 1.25vw, 28px);
+}
+.catalog .kicker {
+  margin-right: 1.5em;
+}
+.catalog button:not(.r-icon) {
+  position: relative;
+  transition: translate 0.18s;
+}
+.catalog button:hover:not(.r-icon),
+.catalog button[aria-pressed='true'] {
+  translate: 0 -5px;
+}
+.catalog .soldier-face {
+  width: clamp(58px, min(7.2vw, 10.7dvh), 138px);
+}
+.catalog .cost {
+  min-width: 52%;
+  justify-content: center;
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #0b1524;
+  border: 1px solid #ad8c58;
+  line-height: 1.35;
+  color: var(--cream);
+  padding: 2px 6px;
+  font-size: 0.89em;
+}
+.catalog .cost .insignia {
+  width: 1em;
+  height: 1em;
+}
+.camp-footer > button,
+.march-actions .r-gold {
+  min-width: min(26vw, 425px);
+}
+.hired,
+.field-notice {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: 3%;
+  transform: translateX(-50%);
+  text-align: center;
+  color: var(--gold);
+  padding: 0.68em 2em;
+  background: linear-gradient(90deg, transparent, #081321ed 12% 88%, transparent);
+  font-weight: 800;
+}
+.hired {
+  pointer-events: none;
+  animation: reveal 0.28s;
+}
+.hired .insignia {
+  margin-right: 0.5em;
+}
+.acclaim {
+  position: absolute;
+  inset: 5% 4% -1%;
+  color: #ffcf70;
+  pointer-events: none;
+}
+.acclaim.healed,
+.acclaim.revived {
+  color: #7cfcbe;
+}
+.acclaim:before,
+.acclaim:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(from 3deg at 50% 96%, currentColor 0deg, transparent 4deg 11deg);
+  mask-image: radial-gradient(ellipse at bottom, #000 3%, transparent 72%);
+  opacity: 0;
+  animation: acclaim-light 1.3s ease-out;
+  transform-origin: center bottom;
+}
+.acclaim:after {
+  inset: auto 5% 0;
+  height: 9%;
+  background: none;
+  border: 3px solid currentColor;
+  box-shadow:
+    0 0 18px currentColor,
+    inset 0 0 18px currentColor;
+  mask-image: none;
+  border-radius: 100%;
+  animation: acclaim-ring 0.88s ease-out;
+  transform-origin: center;
+}
+@keyframes acclaim-light {
+  0% {
+    transform: scaleY(0.1);
+  }
+  28% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes acclaim-ring {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.26);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+@media (max-width: 1100px) {
+  .company {
+    width: 28%;
+    padding: 14px;
+  }
+  .recruit-review {
+    width: 34%;
+  }
+  .purse {
+    gap: 1em;
+  }
+  .purse > span {
+    gap: 0.35em;
+  }
+  .purse .insignia {
+    width: 1.1em;
+  }
+  .commander > span:last-child {
+    max-width: 12em;
+  }
+  .review-actions button {
+    padding: 0.5em 0.65em;
+    gap: 0.45em;
+  }
+  .catalog .kicker {
+    margin-right: 0;
+  }
+  .camp {
+    padding-inline: 2vw;
+  }
+  .dais {
+    left: 24%;
+    right: 31%;
+  }
+}
+@media (max-width: 900px) {
+  .purse small {
+    display: none;
+  }
+  .catalog .kicker {
+    display: none;
+  }
+  .purse {
+    gap: 0.8em;
+  }
+  .company-roll .soldier-face {
+    width: 2.65em;
+  }
+  .company-roll button > .insignia {
+    display: none;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .camp-header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: 49px 31px;
+    gap: 0;
+    padding: 6px var(--edge) 2px;
+  }
+  .purse {
+    grid-row: 2;
+    grid-column: 1/-1;
+    justify-content: space-around;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .realm .commander .lord-face {
+    width: 37px;
+  }
+  .commander > span:last-child {
+    display: flex;
+    align-items: center;
+    gap: 0.75em;
+    max-width: none;
+    font-size: 1.06em;
+  }
+  .commander small {
+    white-space: nowrap;
+  }
+  .realm .commander {
+    width: fit-content;
+  }
+  .camp {
+    padding: 0;
+    display: block;
+  }
+  .scene-hub .atmosphere .horizon {
+    height: 61%;
+    object-fit: cover;
+    object-position: center;
+    top: 4%;
+  }
+  .scene-hub .atmosphere:after {
+    background: linear-gradient(0deg, #070f1c 45%, transparent 58%);
+  }
+  .realm .roster-toggle {
+    position: absolute;
+    display: flex;
+    top: 10px;
+    left: var(--edge);
+    min-height: 36px;
+    padding: 0.4em 0.7em;
+    font-size: 12px;
+    z-index: 3;
+  }
+  .dais {
+    inset: 3% 2% 47%;
+    z-index: -1;
+  }
+  .dais .practice-actor {
+    height: 92%;
+  }
+  .camp .company {
+    display: none;
+  }
+  .camp.roster-open .company {
+    display: flex;
+    position: absolute;
+    left: var(--edge);
+    right: var(--edge);
+    width: auto;
+    top: 56px;
+    bottom: 8px;
+    z-index: 2;
+    background: #0b1727;
+  }
+  .roster-open .recruit-review {
+    visibility: hidden;
+  }
+  .camp .recruit-review {
+    position: absolute;
+    left: var(--edge);
+    right: var(--edge);
+    bottom: 10px;
+    top: 54%;
+    width: auto;
+    justify-content: center;
+  }
+  .review-kind .kicker {
+    display: none;
+  }
+  .review-kind .r-icon {
+    position: absolute;
+    right: 4px;
+    top: 1px;
+    z-index: 1;
+  }
+  .review-copy {
+    position: relative;
+    padding: 4px 3px;
+    scrollbar-width: thin;
+  }
+  .recruit-review h2 {
+    font-size: 24px;
+    text-align: center;
+    margin: 0 auto 0.18em;
+    max-width: 85%;
+  }
+  .recruit-review .role {
+    text-align: center;
+    font-size: 12px;
+  }
+  .recruit-numbers {
+    margin: 1.1vh 0;
+    padding: 1vh 0;
+    font-size: 12px;
+  }
+  .recruit-numbers small {
+    font-size: 11px;
+  }
+  .r-abilities {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .review-actions {
+    margin-top: 8px;
+    gap: 6px;
+  }
+  .review-actions button {
+    min-height: 36px;
+    font-size: 13px;
+  }
+  .camp-footer {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    justify-content: stretch;
+    gap: 7px;
+    padding: 2px var(--edge) 9px;
+  }
+  .catalog {
+    gap: 12px;
+  }
+  .catalog .soldier-face {
+    width: clamp(40px, min(14vw, 6.2vh), 70px);
+  }
+  .catalog .cost {
+    font-size: 11px;
+    padding: 0 4px;
+  }
+  .catalog .r-icon {
+    width: 30px;
+  }
+  .camp-footer > button {
+    min-height: 36px;
+    padding: 6px;
+  }
+  .hired {
+    bottom: auto;
+    top: 16%;
+    width: 86%;
+    font-size: 13px;
+  }
+}
+@media (max-width: 380px) and (orientation: portrait) {
+  .commander > span:last-child {
+    display: block;
+    font-size: 1em;
+  }
+  .commander small {
+    margin-top: 0;
+    font-size: 0.73em;
+  }
+  .realm .camp-header .commander {
+    margin-right: 0.45em;
+  }
+  .recruit-review h2 {
+    font-size: 21px;
+  }
+}
+@media (max-height: 680px) and (orientation: portrait) {
+  .dais {
+    bottom: 55%;
+  }
+  .camp .recruit-review {
+    top: 46%;
+  }
+  .camp .review-actions {
+    margin-top: 5px;
+  }
+  .camp .review-actions button {
+    min-height: 36px;
+    font-size: 12px;
+    padding: 0.35em;
+  }
+  .camp .recruit-numbers {
+    margin: 5px 0;
+    padding: 4px 0;
+  }
+}
+@media (max-height: 565px) and (orientation: landscape) {
+  .camp-header {
+    padding-top: 3px;
+  }
+  .purse {
+    font-size: 1.08em;
+  }
+  .purse small {
+    display: none;
+  }
+  .commander small {
+    display: none;
+  }
+  .realm .commander .lord-face {
+    width: 38px;
+  }
+  .catalog .soldier-face {
+    width: 45px;
+  }
+  .catalog .cost {
+    font-size: 10px;
+    padding: 0 4px;
+  }
+  .recruit-review h2 {
+    font-size: 21px;
+  }
+  .recruit-numbers {
+    margin: 1vh 0;
+    padding: 1vh 0;
+  }
+  .company {
+    padding: 9px;
+  }
+  .company header {
+    padding-bottom: 6px;
+  }
+  .company footer {
+    padding-top: 6px;
+  }
+  .no-company {
+    padding: 6px;
+    gap: 3px;
+  }
+  .no-company .insignia {
+    height: 1.8em;
+  }
+  .company-roll button {
+    gap: 6px;
+  }
+  .company-roll .soldier-face {
+    width: 2.55em;
+  }
+  .realm .review-actions button {
+    min-height: 32px;
+    font-size: 11px;
+    padding: 0.3em 0.5em;
+  }
+}

@@ -1,0 +1,285 @@
+.realm .profile {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  border-radius: 0;
+  display: grid;
+  grid-template-columns: 44% 1fr;
+  background: radial-gradient(circle at 75% 0, #19324890, transparent 62%), #070f1d;
+}
+.profile-scene {
+  position: relative;
+  min-height: 0;
+}
+.profile-scene > img {
+  position: absolute;
+  inset: 0;
+  width: 109%;
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 12%;
+  mask-image: linear-gradient(90deg, #000 72%, transparent);
+}
+.profile-scene:after {
+  content: '';
+  position: absolute;
+  inset: 0 -10% 0 0;
+  background: linear-gradient(transparent 48%, #050d19ec 92%);
+  mask-image: linear-gradient(90deg, #000 78%, transparent);
+}
+.profile-scene > div {
+  position: absolute;
+  inset: auto 3vw 8vh 5vw;
+  z-index: 1;
+  text-shadow: 0 2px 5px #000;
+}
+.profile-scene h2 {
+  font-size: clamp(35px, 3vw, 68px);
+  margin: 0.18em 0 0.48em;
+}
+.level-strip {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  font-size: 0.92em;
+}
+.level-strip .realm-bar {
+  flex: 1;
+}
+.profile-close {
+  position: absolute !important;
+  top: var(--edge);
+  right: var(--edge);
+  z-index: 3;
+}
+.profile-sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  padding: 11vh 6.2vw 7vh 3vw;
+  gap: clamp(12px, 3.2vh, 42px);
+}
+.profile-sheet nav {
+  display: flex;
+  align-items: center;
+  gap: 2.3em;
+  border-bottom: 1px solid var(--rule);
+  white-space: nowrap;
+}
+.profile-sheet nav button {
+  font-size: 1.1em;
+  border-bottom: 3px solid transparent;
+  padding: 0.75em 0;
+  opacity: 0.78;
+}
+.profile-sheet nav button[aria-pressed='true'] {
+  color: var(--gold);
+  border-color: var(--gold);
+  opacity: 1;
+}
+.profile-page {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.6em;
+  animation: arrive 0.24s;
+}
+.profile-sheet > .r-gold {
+  align-self: flex-end;
+  min-width: 40%;
+}
+.training-intro,
+.training-row,
+.signature-info > div {
+  display: flex;
+  gap: 1em;
+  align-items: center;
+  justify-content: space-between;
+}
+.training-intro {
+  font-size: 1.05em;
+  color: var(--gold);
+  margin-bottom: 1.2vh;
+}
+.training-intro strong {
+  font-size: 1.3em;
+  color: var(--blue);
+}
+.training-row {
+  min-height: clamp(53px, 7.55vh, 92px);
+  border-bottom: 1px solid #bccdd72d;
+}
+.training-row > span {
+  flex: 1;
+  min-width: 0;
+}
+.training-row small {
+  color: var(--blue);
+}
+.training-row > b {
+  min-width: 2em;
+  text-align: right;
+  font: 700 1.45em var(--display);
+  color: var(--gold);
+  animation: arrive 0.18s;
+}
+.training-row .r-secondary {
+  min-width: 5em;
+  padding: 0.4em 0.7em;
+  min-height: 34px;
+}
+.training-row .r-secondary:enabled {
+  border-color: var(--brass);
+  color: var(--gold);
+}
+.training p {
+  font-size: 0.9em;
+  color: var(--muted);
+  margin-top: 2vh;
+}
+.signature-info h3 {
+  color: var(--gold);
+  font-size: 2em;
+  margin: 0.45em 0;
+}
+.signature-info p:not(.kicker) {
+  color: var(--muted);
+  margin-bottom: 2vh;
+}
+.signature-info > div {
+  border-bottom: 1px solid var(--rule);
+  padding: 1.1em 0.2em;
+}
+.signature-info > div > b {
+  color: var(--gold);
+  max-width: 65%;
+  text-align: right;
+}
+.lord-muster > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 1.5em;
+  margin: 0.8em 0 2em;
+}
+.lord-muster button {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  text-align: left;
+  padding: 0.8em 0.35em;
+  border-bottom: 1px solid #bccdd739;
+}
+.lord-muster button > span:nth-child(2) {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.lord-muster button small {
+  display: block;
+  color: var(--muted);
+  margin-top: 0.36em;
+}
+.lord-muster .unavailable .soldier-face {
+  filter: grayscale(0.8) brightness(0.84);
+}
+@media (max-width: 1100px) {
+  .profile-sheet {
+    padding: 10vh 4vw 5vh 2vw;
+  }
+  .training-row {
+    gap: 0.6em;
+  }
+  .profile-sheet nav {
+    gap: 1.4em;
+  }
+  .profile-sheet nav button {
+    font-size: 0.95em;
+  }
+  .lord-muster > div {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  .realm .profile {
+    grid-template-columns: 1fr;
+    grid-template-rows: 35% minmax(0, 1fr);
+  }
+  .profile-scene > img {
+    width: 100%;
+    object-position: center 9%;
+    mask-image: none;
+  }
+  .profile-scene:after {
+    inset: 0;
+    mask-image: none;
+    background: linear-gradient(transparent 40%, #070f1d 100%);
+  }
+  .profile-scene > div {
+    inset: auto 5vw 1em;
+  }
+  .profile-scene h2 {
+    font-size: clamp(24px, 6vw, 38px);
+    margin-bottom: 0.23em;
+  }
+  .profile-sheet {
+    padding: 0 5vw 2.5vh;
+    gap: 1.4vh;
+  }
+  .profile-sheet nav {
+    justify-content: space-between;
+    gap: 0.55em;
+  }
+  .training-row {
+    min-height: 50px;
+  }
+  .training-row .r-secondary {
+    font-size: 12px;
+    min-width: 58px;
+    padding: 0.5em;
+  }
+  .training-row small {
+    font-size: 10px;
+  }
+  .training-row > b {
+    font-size: 1.15em;
+  }
+  .training-intro,
+  .training-row {
+    font-size: 13px;
+  }
+  .profile-sheet > .r-gold {
+    align-self: stretch;
+  }
+  .signature-info h3 {
+    font-size: 1.5em;
+  }
+}
+@media (max-height: 565px) and (orientation: landscape) {
+  .profile-sheet {
+    padding: 4vh 6vw 3vh 2vw;
+    gap: 6px;
+  }
+  .profile-sheet nav {
+    gap: 1.4em;
+  }
+  .profile-scene h2 {
+    font-size: 27px;
+  }
+  .profile-close {
+    top: 8px;
+    right: 8px;
+  }
+  .training-row {
+    min-height: 38px;
+  }
+  .training-intro {
+    font-size: 11px;
+  }
+  .training-row .r-secondary {
+    min-height: 27px;
+    padding: 3px;
+  }
+}

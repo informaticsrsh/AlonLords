@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">
+  <defs>
+    <linearGradient id="brass" x2="0" y2="1">
+      <stop stop-color="#fff0b6"/>
+      <stop offset="1" stop-color="#c58939"/>
+    </linearGradient>
+    <linearGradient id="crystal" x2=".45" y2="1">
+      <stop stop-color="#faffff"/>
+      <stop offset=".47" stop-color="#71e4ff"/>
+      <stop offset="1" stop-color="#176399"/>
+    </linearGradient>
+  </defs>
+  <path d="M36 2 47 16 65 21 59 46 36 69 13 46 7 21 25 16Z" fill="#0a1427" stroke="url(#brass)" stroke-width="3"/>
+  <path d="M26 26 1 14l13 15 10 4L5 28l13 12h7L15 40l12 8zm20 0 25-12-13 15-10 4 19-5-13 12h-7l10 0-12 8z" fill="url(#brass)"/>
+  <path d="M36 8 48 31 36 59 24 31Z" fill="url(#crystal)" stroke="url(#brass)" stroke-width="3"/>
+  <path d="M36 13v41l10-23H26Z" fill="#fff8e6" fill-opacity=".67"/>
+</svg>
