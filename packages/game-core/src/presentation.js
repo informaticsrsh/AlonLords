@@ -25,9 +25,9 @@ export function createPresentation(state) {
         changes.push(snapshot);
       }
     }
-    if (actorId && !changes.length && offset === state.events.length) return;
     // Tombstones often survive hundreds of turns. Store each arrangement once.
     const graveSignature = JSON.stringify(state.corpseMarkers);
+    if (actorId && !changes.length && offset === state.events.length && graveSignature === previousGraves) return;
     const graves =
       graveSignature === previousGraves
         ? undefined

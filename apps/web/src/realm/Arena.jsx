@@ -1,13 +1,13 @@
 /* eslint-disable react/prop-types */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { localizeEnemyArmy, localizePath } from '../i18n';
-import { buildTimeline, eventName, roundStops, turnForEvent } from './timeline';
+import { buildTimeline, eventName, repeatedImmunity, roundStops, turnForEvent } from './timeline';
 import { cameraAt, cameraViews } from './camera';
 import { paint, loadSprites } from './paint';
 import { contact, release, shoots } from './motion';
 import { effectText, term } from './combatCopy';
 import { AbilityMark, Bar, Face, Icon, LordFace } from './Insignia';
-import { amount, art, commanderPortrait, lordArt, roman } from './art';
+import { amount, art, canHarvest, commanderPortrait, lordArt, roman } from './art';
 import { sound } from './world';
 
 function Duel({ left, right, path, uk, curtain, skip }) {
@@ -178,9 +178,15 @@ function TimelineTrack({ frames, index, seek, uk }) {
   );
 }
 
-export function Arena({ uk, t, playback, endPlayback, lord, prefs, update, scenery, switchShowcase }) {
-  const { frames, layout } = useMemo(() => buildTimeline(playback, uk), [playback, uk]);
+export function Arena({ uk, t, playback, endPlayback, lord, prefs, update, scenery, switchShowcase, run }) {
+  const garrison = playback.showcase ? undefined : run.army;
+  const { frames, layout } = useMemo(() => buildTimeline(playback, uk, garrison), [playback, uk, garrison]);
   const { battle, report } = playback;
+  const shortcut = useMemo(
+    () => playback.isReplay || playback.showcase ? null : repeatedImmunity(frames, report.outcome),
+    [frames, report.outcome, playback.isReplay, playback.showcase]
+  );
+  const [skipped, setSkipped] = useState(0);
   const first = turnForEvent(frames, playback.startAtEvent);
   const [index, setIndex] = useState(first);
   const [announced, announce] = useState(first);
@@ -235,6 +241,7 @@ export function Arena({ uk, t, playback, endPlayback, lord, prefs, update, scene
         : 'Pause';
   const seek = useCallback(step => {
     open(false);
+    setSkipped(0);
     finish(false);
     playhead.current = { step, portion: step === 0 ? 0 : 0.64 };
     announce(step);
@@ -399,7 +406,10 @@ export function Arena({ uk, t, playback, endPlayback, lord, prefs, update, scene
           return;
         }
         if (opening) open(false);
-        cursor.step++;
+        if (cursor.step === shortcut?.from) {
+          cursor.step = shortcut.to;
+          setSkipped(shortcut.skipped);
+        } else cursor.step++;
         announce(cursor.step);
         cursor.portion = 0;
       }
@@ -418,6 +428,7 @@ export function Arena({ uk, t, playback, endPlayback, lord, prefs, update, scene
   }, [
     images,
     frames,
+    shortcut,
     layout,
     paused,
     speed,
@@ -515,10 +526,13 @@ export function Arena({ uk, t, playback, endPlayback, lord, prefs, update, scene
             {turn.action && <AbilityMark action={turn.action} />}
             <div>
               <span>
-                {actor?.definition.name}
-                {target && target !== actor ? ' → ' + target.definition.name : ''}
+                {skipped
+                  ? (uk ? 'Пропущено однакових ударів · ' : 'Identical hits skipped · ') + skipped
+                  : (actor?.definition.name ?? '') + (target && target !== actor ? ' → ' + target.definition.name : '')}
               </span>
-              <b>{eventName(turn.primary, actor, uk)}</b>
+              <b>{turn.primary?.isImmune && announced === index
+                ? (uk ? 'Імунітет · ' : 'Immune · ') + term(turn.primary.damageType, uk)
+                : eventName(turn.primary, actor, uk)}</b>
             </div>
           </div>
         )}
@@ -592,7 +606,7 @@ export function Arena({ uk, t, playback, endPlayback, lord, prefs, update, scene
           <span>
             {uk ? 'Віра' : 'Faith'} {amount(frame.faith)}
           </span>
-          {frame.ingredients > 0 && (
+          {canHarvest(lord) && frame.ingredients != null && (
             <>
               <Icon name="flask" />
               {frame.ingredients}

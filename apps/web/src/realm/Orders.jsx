@@ -115,13 +115,15 @@ function Rules({ uk, action, rule, onEdit }) {
           at_most: text('Не вище', 'At most')
         })}
         {rule.crystal !== 'enough' && number('crystalValue', text('Поріг заряду', 'Charge threshold'))}
-        {!!action.ingredientCost && (
+        {!!(action.ingredientCost || action.ingredientAltCast) && (
           <>
-            {select('ingredient', text('Інгредієнти', 'Ingredients'), {
+            {select('ingredient', action.ingredientAltCast
+              ? text('Інгредієнти без могили', 'Ingredients if no grave')
+              : text('Інгредієнти', 'Ingredients'), {
               auto: text('Автоматично', 'Automatic'),
               disabled: text('Не витрачати', 'Do not spend')
             })}
-            {number('ingredientReserve', text('Резерв', 'Reserve'))}
+            {rule.ingredient !== 'disabled' && number('ingredientReserve', text('Резерв', 'Reserve'))}
             {action.effectKind === 'heal' &&
               rule.ingredient === 'auto' &&
               number('ingredientHealthThreshold', text('HP для авто', 'Auto-use HP'), true)}

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import {
   createUnitInstance,
+  formationHealthBonuses,
   getActionUsesPerBattle,
   getBattleLordStats,
   getRecruitmentCost,
@@ -39,6 +40,7 @@ function Ability({ action, unit, stats, uk }) {
   const costs = [
     manaCost && (uk ? 'Кристал ' : 'Crystal ') + manaCost,
     ingredientCost && (uk ? 'Інгредієнти ' : 'Ingredients ') + ingredientCost,
+    action.ingredientAltCast && (uk ? 'Без тіла чи могили · інгредієнти ' : 'Without a body or grave · ingredients ') + action.ingredientAltCast.cost,
     maxActiveSummons && (uk ? 'Ліміт призову ' : 'Summon limit ') + maxActiveSummons,
     (uses || once) && (uk ? 'За бій ' : 'Per battle ') + (uses ?? 1),
     cooldown && !once && (uk ? 'Ходів до відновлення ' : 'Cooldown in turns ') + cooldown
@@ -62,10 +64,11 @@ export function Codex({ initialUnit, lord, uk, member, onClose, enemy = false })
   const [page, change] = useState('details');
   const [viewed, view] = useState(initialUnit.id);
   const [active, select] = useState(viewed);
-  const unit = localizeUnit(getUnit(viewed));
+  const unit = viewed === initialUnit.id ? initialUnit : localizeUnit(getUnit(viewed));
   const { combat, gridFootprint } = unit;
   const stats = getBattleLordStats(lord);
   const fighter = createUnitInstance(unit, stats);
+  const healthBonuses = formationHealthBonuses(unit);
   const own = member?.unitId === viewed ? member : null;
   const hp = own?.hp ?? fighter.maxHp;
   const exp = getUnitExperienceCap(unit);
@@ -205,10 +208,19 @@ export function Codex({ initialUnit, lord, uk, member, onClose, enemy = false })
         {combat.actions.map(action => (
           <Ability key={action.id} {...{ action, stats, unit, uk }} />
         ))}
-        {combat.passives?.length > 0 && (
+        {(combat.passives?.length > 0 || healthBonuses.length > 0) && (
           <>
             <h3 className="kicker">{uk ? 'Пасивні здібності' : 'Passive abilities'}</h3>
-            {combat.passives.map(p => (
+            {healthBonuses.map(({ condition, percent }) => (
+              <p className="ledger-passive" key={condition}>
+                <Icon name="heart" />
+                +{amount(percent * 100)}% HP{' '}
+                {condition === 'is_own_backline'
+                  ? (uk ? 'в останньому ряду, якщо попереду є союзник' : 'in the back row with an ally in front')
+                  : (uk ? 'у першому зайнятому ряду' : 'in the frontmost occupied row')}
+              </p>
+            ))}
+            {combat.passives?.map(p => (
               <p className="ledger-passive" key={p.id}>
                 <Icon name="sun" />
                 {passiveText(p, uk)}

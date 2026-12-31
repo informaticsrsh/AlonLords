@@ -4,6 +4,20 @@ import { art, portrait, commanderPortrait, roman } from './art';
 import { badgeFrame } from './abilities';
 
 const marks = {
+  frontier: <path d="M4 22V3m0 2c6-6 10 5 17-1l-3 5 3 5c-7 6-11-5-17 1M1.5 22h5" />,
+  jewel: <path d="m2 9 5-6h10l5 6-10 12zM2 9h20M12 3 8 9l4 12 4-12z" />,
+  wood: (
+    <>
+      <path fill="#9f6337" stroke="#ffc786" d="M4 13 14 3c4-1 8 3 7 7L11 20Z" />
+      <circle cx="7.5" cy="16.5" r="5" fill="#d59050" stroke="#ffda99" />
+      <circle cx="7.5" cy="16.5" r="2" stroke="#714427" />
+      <path stroke="#764725" d="m10 12 7-7m-5 11 6-6" />
+    </>
+  ),
+  domain: <path d="M12 2 3 7v10l9 5 9-5V7zM7 16v-6l3 2V7h4v5l3-2v6z" />,
+  keep: <path d="M3 21v-9l-1-2V6h3v2h2V6h2v4H15V6h2v2h2V6h3v4l-1 2v9H3ZM9 10V5l3-3 3 3v5M10 21v-4a2 2 0 0 1 4 0v4" />,
+  swap: <path d="M3 8h17l-5-5m6 13H4l5 5" />,
+  check: <path d="m4 12 5 5L20 6" />,
   crown: (
     <>
       <path d="m3 8 6 4 3-8 3 8 6-4-2.5 10h-13zM6 21h12" />

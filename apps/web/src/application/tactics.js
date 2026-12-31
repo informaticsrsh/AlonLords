@@ -51,16 +51,18 @@ function defaultActionRule(action) {
     enemyHealth: 'any',
     enemyHealthThreshold: 65,
     effectState: conditionKind === 'effect' ? 'missing' : 'any',
-    crystal: action.manaCost ? 'at_least' : 'enough',
+    crystal: action.manaCost && action.effectKind !== 'summon' ? 'at_least' : 'enough',
     crystalValue: action.manaCost ?? 0,
-    ingredient: action.ingredientCost ? 'auto' : 'enough',
+    ingredient: action.ingredientCost || action.ingredientAltCast ? 'auto' : 'enough',
     ingredientReserve: 0,
     ingredientHealthThreshold: 35
   };
 }
 
 function actionRuleFor(member, action) {
-  return { ...defaultActionRule(action), ...(member.tactics?.actionRules?.[action.id] ?? {}) };
+  const rule = { ...defaultActionRule(action), ...(member.tactics?.actionRules?.[action.id] ?? {}) };
+  if (action.ingredientAltCast && rule.ingredient === 'enough') rule.ingredient = 'auto';
+  return rule;
 }
 
 function targetPriorityOrder(member, side) {

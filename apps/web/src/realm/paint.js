@@ -420,7 +420,8 @@ export function paint(ctx, width, height, images, layout, before, after, t, redu
         : marker;
     const size = Math.min(47, Math.max(compact ? 15 : 18, h * 0.19));
     const high = layout.density <= 2 && !melee;
-    const caption = guarding ? (uk ? 'Захист' : 'Guard') : critical ? (uk ? 'Критично' : 'Critical') : '';
+    const caption = received?.isImmune ? (uk ? 'Імунітет' : 'Immune')
+      : guarding ? (uk ? 'Захист' : 'Guard') : critical ? (uk ? 'Критично' : 'Critical') : '';
     const textY = popupBaseline(body, meters, size, value, caption, high, reduced ? 0 : u);
     ctx.save();
     if (!reduced) ctx.globalAlpha = 1 - interval(t, 0.84, 0.975);

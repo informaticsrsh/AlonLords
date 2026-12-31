@@ -1,14 +1,19 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useMemo, useState } from 'react';
-import { getUnit } from '@empire/game-core';
+import { domainRecipes, getRouteScouts, getUnit, isRareTile } from '@empire/game-core';
+import { scoutLabel, tileArt, tileName } from './domain/content';
+import { trackedPlan } from './domain/strategy';
+import { planNeeds } from './domain/guide';
 import { localizeUnit } from '../i18n';
 import { Face, Icon, LordFace, ScoutPortrait } from './Insignia';
 import { actorArt, lordArt, roman } from './art';
 import { useDeploymentDrag } from './useDeploymentDrag';
-import { deploymentAnchor } from './deployment';
+import { deploymentAnchor, soldierDefinition } from './deployment';
+import './route-rewards.css';
 
 export function Formation({
   uk,
+  run,
   t,
   grid,
   selected,
@@ -47,7 +52,7 @@ export function Formation({
         grid.placements.some(p => p.position.column === column - 1 && p.unit.gridFootprint.rows > 1);
       const target = !unit && deploymentAnchor(grid, selected, row, column);
       const shift = target ? row - target.row - (depth - 1) / 2 : 0;
-      const name = unit ? nameOf(unit, ready) : uk ? 'Порожня клітинка' : 'Empty slot';
+      const name = unit ? nameOf(unit, run.army) : uk ? 'Порожня клітинка' : 'Empty slot';
       const active = unit && selected?.instanceId === unit.instanceId;
       const label = positionName(row, column) + (span > 1 ? ' · ' + span + ' × 1' : '');
       const click = () => {
@@ -110,7 +115,7 @@ export function Formation({
               >
                 <Face unit={unit} />
                 <span>
-                  <b>{nameOf(item, ready)}</b>
+                  <b>{nameOf(item, run.army)}</b>
                   <small>{item.position ? positionName(item.position.row, item.position.column) : reserve}</small>
                 </span>
                 <span>
@@ -177,8 +182,47 @@ const routes = {
   rich: { x: 54, y: 28, d: 'M54 79 Q45 65 53 54 T52 40 T54 28' },
   risky: { x: 86, y: 33, d: 'M54 79 Q57 67 68 64 T82 50 T86 33' }
 };
-export function Reward({ reward, uk }) {
+
+function tileCount(count, uk) {
+  return uk ? `${count} випадкові тайли` : `${count} random tiles`;
+}
+
+function ScoutedTile({ type }) {
+  return <span className={'scouted-tile' + (isRareTile(type) ? ' rare-spoil' : '')}>
+    <img src={tileArt(type)} alt="" />
+    {isRareTile(type) && <Icon name="jewel" />}
+  </span>;
+}
+
+function SealedTiles({ count, uk, known, goal }) {
+  const hidden = count - (known ? 1 : 0);
+  return (
+    <span className="r-reward sealed-tiles">
+      <span className="route-spoils" aria-hidden="true">
+        {known && <ScoutedTile type={known} />}
+        {Array.from({ length: hidden }, (_, i) => (
+          <svg key={i} viewBox="0 0 36 40">
+            <path d="M18 1 34 10.5v19L18 39 2 29.5v-19Z" fill="#0a1627" stroke="currentColor" strokeWidth="2" />
+            <path d="M18 5 31 12.5v15L18 35 5 27.5v-15Z" fill="#1e364b" stroke="#ac8957" />
+            <path d="m9 15 18 10M9 25l18-10" stroke="#87bad4" />
+            <path d="m18 8 3 9 8 3-8 3-3 9-3-9-8-3 8-3Z" fill="currentColor" />
+            <path d="m18 16 2 4-2 4-2-4Z" fill="#182134" />
+          </svg>
+        ))}
+      </span>
+      {known ? <span className="scout-caption">
+        <small className={goal ? 'for-recipe' : isRareTile(known) ? 'rare-caption' : ''}>{goal
+          ? (uk ? 'Для мети · ' : 'For goal · ') + tileName(goal, uk)
+          : isRareTile(known) ? uk ? 'Рідкісна земля' : 'Rare land' : uk ? 'За перемогу' : 'On victory'}</small>
+        {scoutLabel(known, count, uk)}
+      </span> : tileCount(count, uk)}
+    </span>
+  );
+}
+
+export function Reward({ reward, uk, known, goal }) {
   if (!reward) return null;
+  if (reward.type === 'tiles') return <SealedTiles count={reward.amount} uk={uk} known={known} goal={goal} />;
   const [icon, label] = {
     gold: ['gold', uk ? 'золота' : 'gold'],
     lord_experience: ['crown', uk ? 'досвіду лорда' : 'lord XP'],
@@ -192,9 +236,18 @@ export function Reward({ reward, uk }) {
   );
 }
 
-export function Marches({ uk, paths, enemyFor, canBattle, setView, startBattle, lord, prefs, browse }) {
+export function Marches({ run, uk, paths, enemyFor, canBattle, setView, startBattle, lord, prefs, browse, domainGuide }) {
   const [id, pick] = useState(paths[0].id);
+  const leads = getRouteScouts(run);
+  const needs = useMemo(() => {
+    const plan = trackedPlan(run.domain, domainRecipes(run.lordId), domainGuide);
+    return plan ? planNeeds(run.domain, plan) : {};
+  }, [run.domain, run.lordId, domainGuide]);
   const current = paths.find(p => p.id === id);
+  const showRisk = id === 'risky' || run.lives === 1;
+  const consequence = run.lives === 1
+    ? (uk ? 'Поразка завершить похід' : 'Defeat ends the campaign')
+    : (uk ? 'За поразку −1 життя' : 'Defeat costs 1 life');
   const scouts = useMemo(() => new Map(paths.map(path => [path.id, enemyFor(path)])), [paths, enemyFor]);
   const army = scouts.get(id);
   useEffect(() => {
@@ -221,18 +274,29 @@ export function Marches({ uk, paths, enemyFor, canBattle, setView, startBattle, 
             key={path.id}
             className={`map-pin ${path.id}`}
             onClick={() => pick(path.id)}
-            title={scouts.get(path.id).lord.name}
+            title={scouts.get(path.id).lord.name + ' · ' + tileName(leads[path.id], uk)}
             aria-pressed={id === path.id}
             style={{ left: routes[path.id].x + '%', top: routes[path.id].y + '%' }}
           >
             <span>
               <LordFace lord={scouts.get(path.id).lord} />
+              <ScoutedTile type={leads[path.id]} />
+              {needs[leads[path.id]] && <span className="scouted-goal" role="img"
+                aria-label={(uk ? 'Для мети · ' : 'For goal · ') + tileName(run.domain.goal, uk)}><Icon name="focus" /></span>}
             </span>
             <b>
               {path.name}
               <small>
                 {uk ? 'Загроза' : 'Threat'} {roman(path.threat)}
+                {path.reward?.type === 'tiles' && (
+                  <span className="route-tile-count" role="img" aria-label={(isRareTile(leads[path.id]) ? (uk ? 'Рідкісна земля · ' : 'Rare land · ') : '') + scoutLabel(leads[path.id], path.reward.amount, uk)}>
+                    {path.reward.amount}
+                  </span>
+                )}
               </small>
+              {isRareTile(leads[path.id]) && <span className="route-rare-name" aria-hidden="true">
+                {tileName(leads[path.id], uk)}
+              </span>}
             </b>
           </button>
         ))}
@@ -240,8 +304,9 @@ export function Marches({ uk, paths, enemyFor, canBattle, setView, startBattle, 
       <div className="route-brief">
         <div key={id} className="scouting">
           <div>
-            <p className="kicker">
-              {army.label} · {uk ? 'Загроза' : 'Threat'} {roman(current.threat)}
+            <p className={'kicker' + (showRisk ? ' route-risk' : '')}>
+              <span>{army.label} · {uk ? 'Загроза' : 'Threat'} {roman(current.threat)}</span>
+              {showRisk && <span id="route-consequence" role="status"><Icon name="heart" />{consequence}</span>}
             </p>
             <h2>{current.name}</h2>
             <p>
@@ -260,7 +325,7 @@ export function Marches({ uk, paths, enemyFor, canBattle, setView, startBattle, 
             {army.units.map(unit => (
               <ScoutPortrait
                 key={unit.id}
-                unit={localizeUnit(getUnit(unit.unitId))}
+                unit={soldierDefinition(unit, army.units)}
                 uk={uk}
                 lord={army.lord}
                 browse={browse}
@@ -270,8 +335,9 @@ export function Marches({ uk, paths, enemyFor, canBattle, setView, startBattle, 
           </div>
         </div>
         <div className="route-choice">
-          <Reward reward={current.reward} uk={uk} />
-          <button className="r-gold" disabled={!canBattle} onClick={() => startBattle(current)}>
+          <Reward reward={current.reward} uk={uk} known={leads[id]} goal={needs[leads[id]] && run.domain.goal} />
+          <button className="r-gold" disabled={!canBattle} onClick={() => startBattle(current)}
+            aria-describedby={showRisk ? 'route-consequence' : undefined}>
             <Icon name="army" />
             {uk ? 'Розпочати бій' : 'Begin battle'}
           </button>

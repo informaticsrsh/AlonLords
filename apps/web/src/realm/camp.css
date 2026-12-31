@@ -420,6 +420,50 @@
 .march-actions .r-gold {
   min-width: min(26vw, 425px);
 }
+.camp-footer .holdings-link {
+  margin-left: auto;
+  margin-right: 1.4vw;
+  min-width: min(16vw, 300px);
+  gap: .55em;
+  text-shadow: 0 2px 3px #020911, 0 0 9px #020911;
+  overflow: hidden;
+  border-color: #d3ba80aa;
+}
+.camp-footer .holdings-link > img {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  object-fit: cover;
+  object-position: center 33%;
+  opacity: .55;
+  z-index: -1;
+}
+.camp-footer .holdings-link > span {
+  display: grid;
+  place-items: center;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: linear-gradient(145deg, #fff2ba, #eeb758 60%, #a86b2a);
+  min-width: 1.8em;
+  padding-inline: .35em;
+  height: 2em;
+  text-shadow: none;
+  color: #211709;
+  font-size: .86em;
+  font-weight: 800;
+}
+@media (max-width: 1100px) {
+  .camp-footer .holdings-link { padding-inline: .6em; }
+  .camp-footer > button:last-child { min-width: 20vw; padding-inline: 1.25em; }
+  .camp-footer .catalog .kicker { display: none; }
+}
+@media (max-width: 760px) and (orientation: landscape) {
+  .camp-footer .catalog { gap: 5px; }
+  .camp-footer .holdings-link .insignia,
+  .camp-footer > button:last-child .insignia { display: none; }
+  .camp-footer .catalog .r-icon { width: 27px; }
+  .camp-footer .catalog .soldier-face { width: min(7vw, 50px); }
+}
 .hired,
 .field-notice {
   position: absolute;
@@ -681,13 +725,18 @@
   .camp-footer {
     display: grid;
     grid-template-rows: 1fr auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     justify-content: stretch;
     gap: 7px;
     padding: 2px var(--edge) 9px;
   }
   .catalog {
+    grid-column: 1 / -1;
     gap: 12px;
   }
+  .camp-footer .holdings-link { margin: 0; padding: 4px; gap: .4em; }
+  .camp-footer > button:last-child { padding: 4px; }
+  .camp-footer .holdings-link .insignia { display: none; }
   .catalog .soldier-face {
     width: clamp(40px, min(14vw, 6.2vh), 70px);
   }

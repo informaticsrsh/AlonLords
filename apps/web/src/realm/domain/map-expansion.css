@@ -1,0 +1,90 @@
+/* The instrument strip has its own column, even at maximum zoom. */
+.land-scene .land-map-space {
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto;
+  padding-right: 4px;
+  overflow: hidden;
+}
+.land-map-space .land-viewport {
+  position: relative;
+  place-self: stretch;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  padding: 8px 6px;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  overflow-anchor: none;
+}
+.land-map-space .land-viewport.zoomed { overflow: auto; cursor: grab; }
+.land-map-space .land-viewport.zoomed:active { cursor: grabbing; }
+.land-map-space .land-map {
+  margin: auto;
+  flex: none;
+  align-self: flex-start;
+}
+.land-map-space .land-atlas { pointer-events: none; }
+.land-map-space .land-hit button { scroll-margin: 8px; }
+.land-map-space .land-hit button:focus-visible {
+  background: #abf4ff38;
+  box-shadow: inset 0 0 12px #a4f5ff;
+}
+.land-map-space .land-map-controls {
+  display: grid;
+  grid-auto-rows: clamp(32px, 23cqh, 44px);
+  width: 46px;
+  color: #cee5f7;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: linear-gradient(115deg, #172b40f5, #08111ef5);
+  box-shadow: inset 0 0 0 2px #06132296, 0 4px 10px #04081266;
+}
+.land-map-space .land-map-controls button {
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  touch-action: manipulation;
+}
+.land-map-space .land-map-controls button + button { border-top: 1px solid #94b3cc36; }
+.land-map-space .land-map-controls button:last-child { color: var(--gold); }
+.land-map-space .land-map-controls button:is(:hover,:focus-visible):enabled {
+  background: #41617c80;
+  outline-offset: -2px;
+}
+.land-map-space .land-map-controls .insignia { width: 22px; height: 22px; }
+@container (height < 142px) {
+  .land-map-space .land-map-controls { width: 80px; grid-template-columns: 1fr 1fr; }
+}
+
+.land-map-space .land-rare-mark { filter: drop-shadow(0 1px 2px #081024); }
+.land-map-space :is(.land-frontier,.land-arrival) polygon {
+  fill: #13626bb8;
+  stroke: #70e5e489;
+  stroke-width: 2;
+}
+.land-map-space .land-frontier g path {
+  fill: none;
+  stroke: #aaffef;
+  stroke-width: 3;
+}
+.land-map-space :is(.land-current-border,.land-future-border) {
+  fill: none;
+  stroke-linejoin: round;
+  stroke: #87f9eb;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 3px #071226);
+}
+.land-map-space .land-current-border { stroke: url(#land-gilt); stroke-width: 3px; }
+.land-map-space .land-frontier .land-future-border { stroke-dasharray: 8 3; }
+.land-map-space .land-arrival polygon { fill: #7af5e277; stroke: #ffe396; }
+.land-map-space .land-arrival { animation: land-unfurl .94s ease-out both; }
+@keyframes land-unfurl {
+  0% { opacity: .4; }
+  21% { opacity: 1; filter: drop-shadow(0 0 6px #8cf5ef); }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .land-map-space .land-arrival { animation: none; opacity: .4; }
+}

@@ -1,6 +1,8 @@
 import { getUnit, units } from './catalog.js';
+import { unitMaxHp } from './actions.js';
 import { getRecruitmentCost } from './balance.js';
-import { addLordExperience, createLordProgress, experienceToNextLordLevel, getLord, getLordStarterUnitIds, LORD_ATTRIBUTE_UPGRADES, normalizeLordProgress } from './lords.js';
+import { COMMON_TILES, RARE_TILES, RARE_TILE_CHANCES, createDomain, domainYield, isRareTile, winsUntilRareChoice } from './domain.js';
+import { addLordExperience, createLordProgress, experienceToNextLordLevel, getBattleLordStats, getLord, getLordStarterUnitIds, LORD_ATTRIBUTE_UPGRADES, normalizeLordProgress } from './lords.js';
 
 const enemyProfiles = {
   safe: {
@@ -17,12 +19,8 @@ const enemyProfiles = {
   }
 };
 
-const rewardDefinitions = [
-  { type: 'gold', multiplier: 2 },
-  { type: 'lord_experience', multiplier: 4 },
-  { type: 'skill_points', multiplier: 0.05 },
-  { type: 'mines', multiplier: 0.08 }
-];
+export const PATH_TILE_COUNTS = Object.freeze({ safe: 2, rich: 3, risky: 4 });
+const routeIds = Object.keys(PATH_TILE_COUNTS);
 
 export const HARD_BATTLE_VICTORIES_PER_UNIT_UNLOCK = 3;
 const ENEMY_TACTICS = 17;
@@ -90,7 +88,7 @@ export function getUnitExperienceMultiplier(unit) {
   return 1 / 2 ** Math.max(0, (unit?.tier ?? 1) - 1);
 }
 
-function createEnemyRng(seed) {
+function createRunRng(seed) {
   let state = Number(seed) >>> 0;
   return () => {
     state = (state * 1664525 + 1013904223) >>> 0;
@@ -103,19 +101,6 @@ function getEnemyLeadershipBudget(pathId, difficulty) {
   // Army compositions require an integer leadership budget. Difficulty itself
   // may use half-steps, so round the resulting capacity down.
   return Math.floor(profile.leadership + (difficulty - 1) * profile.growth);
-}
-
-function pathRewardSeed(seed, difficulty, pathId) {
-  const pathValue = String(pathId).split('').reduce((total, character) => total + character.charCodeAt(0), 0);
-  return Number(seed) + difficulty * 1009 + pathValue;
-}
-
-function createPathReward(leadershipBudget, rng) {
-  const availableRewards = rewardDefinitions
-    .map((definition) => ({ ...definition, amount: Math.floor(leadershipBudget * definition.multiplier) }))
-    // Skill points and mines cannot be awarded as zero-value rewards.
-    .filter((reward) => reward.type === 'gold' || reward.type === 'lord_experience' || reward.amount > 0);
-  return availableRewards[Math.floor(rng() * availableRewards.length)];
 }
 
 function getLordStarterUnits(run) {
@@ -164,11 +149,11 @@ export function getUnitUnlockProgress(run) {
 function selectUnitUnlock(run, hardBattleVictories, unlockedUnitIds) {
   const candidates = getUnlockableUnitIds(run).filter((unitId) => !unlockedUnitIds.includes(unitId));
   if (candidates.length === 0 || hardBattleVictories % HARD_BATTLE_VICTORIES_PER_UNIT_UNLOCK !== 0) return null;
-  const rng = createEnemyRng(Number(run.seed) + hardBattleVictories * 7919);
+  const rng = createRunRng(Number(run.seed) + hardBattleVictories * 7919);
   return candidates[Math.floor(rng() * candidates.length)];
 }
 
-function shuffleEnemyCandidates(candidates, rng) {
+function shuffledCopy(candidates, rng) {
   const shuffled = [...candidates];
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
     const randomIndex = Math.floor(rng() * (index + 1));
@@ -177,35 +162,41 @@ function shuffleEnemyCandidates(candidates, rng) {
   return shuffled;
 }
 
-function createEnemyCompositions(candidates, leadershipBudget, maxUnits, limit = 128) {
+function createEnemyCompositions(candidates, leadershipBudget, maxUnits, formation, limit = 128) {
   const compositions = [];
-  const copies = new Map();
-
-  function collect(startIndex, spent, units) {
-    if (compositions.length >= limit || units.length >= maxUnits) return;
-    for (let index = startIndex; index < candidates.length; index += 1) {
-      const unit = candidates[index];
-      const cost = unit.combat.leadershipCost;
-      const nextSpent = spent + cost;
-      if (nextSpent > leadershipBudget || (copies.get(unit.id) ?? 0) >= 2) continue;
-
-      const nextUnits = [...units, unit];
-      if (nextSpent === leadershipBudget) {
-        compositions.push(nextUnits);
-        if (compositions.length >= limit) return;
-        continue;
-      }
-
-      copies.set(unit.id, (copies.get(unit.id) ?? 0) + 1);
-      collect(index, nextSpent, nextUnits);
-      const remainingCopies = copies.get(unit.id) - 1;
-      if (remainingCopies === 0) copies.delete(unit.id);
-      else copies.set(unit.id, remainingCopies);
-      if (compositions.length >= limit) return;
+  // For each suffix of the shuffled pool, bound what can still be spent
+  // with the remaining slots and at most two copies of any one soldier.
+  const capacity = Array.from({ length: candidates.length + 1 }, () => Array(maxUnits + 1).fill(0));
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    const cost = candidates[i].combat.leadershipCost;
+    const rest = capacity[i + 1];
+    for (let slots = 1; slots <= maxUnits; slots++) {
+      capacity[i][slots] = Math.max(rest[slots], cost + rest[slots - 1], slots >= 2 ? 2 * cost + rest[slots - 2] : 0);
     }
   }
 
-  collect(0, 0, []);
+  function collect(startIndex, remaining, units) {
+    const slots = maxUnits - units.length;
+    for (let index = startIndex; index < candidates.length; index++) {
+      if (capacity[index][slots] < remaining) break;
+      const unit = candidates[index];
+      const cost = unit.combat.leadershipCost;
+      // Try pairs first to preserve the original seeded traversal order.
+      for (let copies = Math.min(2, slots); copies > 0; copies--) {
+        const left = remaining - copies * cost;
+        if (left < 0 || left > capacity[index + 1][slots - copies]) continue;
+        const next = copies === 2 ? [...units, unit, unit] : [...units, unit];
+        if (left > 0) collect(index + 1, left, next);
+        else if (canPlaceEnemyComposition(next, formation)) compositions.push(next);
+        if (compositions.length >= limit) return;
+      }
+    }
+  }
+
+  // A late campaign can exceed the most expensive legal formation. Use the
+  // strongest affordable total instead of presenting an empty battlefield.
+  const ceiling = Math.min(leadershipBudget, capacity[0][maxUnits]);
+  for (let total = ceiling; total > 0 && !compositions.length; total--) collect(0, total, []);
   return compositions;
 }
 
@@ -308,11 +299,10 @@ export function generateEnemyArmy({ pathId, difficulty = 1, seed = 1, enemyFacti
   const profile = enemyProfiles[pathId] ?? enemyProfiles.safe;
   const leadershipBudget = getEnemyLeadershipBudget(pathId, difficulty);
   const maxTier = difficulty >= 7 ? 3 : difficulty >= 3 ? 2 : 1;
-  const rng = createEnemyRng(seed);
+  const rng = createRunRng(seed);
   const candidates = getEnemyPoolUnits(enemyFactionIds, maxTier);
   const formation = getTacticsFormation(ENEMY_TACTICS);
-  const compositions = createEnemyCompositions(shuffleEnemyCandidates(candidates, rng), leadershipBudget, profile.maxUnits)
-    .filter((composition) => canPlaceEnemyComposition(composition, formation));
+  const compositions = createEnemyCompositions(shuffledCopy(candidates, rng), leadershipBudget, profile.maxUnits, formation);
   const selectedComposition = compositions[Math.floor(rng() * compositions.length)] ?? [];
   const army = selectedComposition.map((unit, index) => ({ ...unit, id: `enemy-${unit.id}-${index + 1}`, unitId: unit.id }));
   const units = createEnemyFormation(army, seed, formation) ?? [];
@@ -368,9 +358,9 @@ export function createDefaultTactics(unit) {
         enemyHealth: 'any',
         enemyHealthThreshold: 65,
         effectState: isStatusSkill ? 'missing' : 'any',
-        crystal: action.manaCost ? 'at_least' : 'enough',
+        crystal: action.manaCost && action.effectKind !== 'summon' ? 'at_least' : 'enough',
         crystalValue: action.manaCost ?? 0,
-        ingredient: action.ingredientCost ? 'auto' : 'enough',
+        ingredient: action.ingredientCost || action.ingredientAltCast ? 'auto' : 'enough',
         ingredientReserve: 0,
         ingredientHealthThreshold: 35
       }];
@@ -418,6 +408,7 @@ export function createRun({ lordId = 'empire_lord_henrik', seed = createRunSeed(
     difficulty: 1,
     economicLimit: lord.leadership,
     mines: 0,
+    domain: createDomain(seed),
     necromancyIngredients: lord.primaryFaction === 'necropolis' ? 10 : 0,
     unlockedUnitIds: getLordStarterUnitIds(lord.id),
     hardBattleVictories: 0,
@@ -444,19 +435,34 @@ export function getRunLord(run) {
   };
 }
 
+// Keep the number of HP lost to wounds when the lord raises the health cap.
+// A recruit with null HP already uses the current maximum. Fallen soldiers
+// must go through their own recovery rules, even if the lord just levelled up.
+function applyHealthGrowth(run, lordProgress, army) {
+  const before = getBattleLordStats(getRunLord(run));
+  const after = getBattleLordStats(getRunLord({ ...run, lordProgress }));
+  return army.map(member => {
+    if (!(member.hp > 0)) return member;
+    const unit = getUnit(member.unitId);
+    const oldMax = unitMaxHp(unit, before);
+    const newMax = unitMaxHp(unit, after);
+    if (newMax <= oldMax) return member;
+    return { ...member, hp: newMax - Math.max(0, oldMax - member.hp) };
+  });
+}
+
 export function spendLordAttributePoint(run, attribute) {
   if (run.phase !== 'hub') return run;
   if (!LORD_ATTRIBUTE_UPGRADES[attribute]) return run;
   const progress = normalizeLordProgress(run.lordProgress);
   if (progress.skillPoints < 1) return { ...run, lordProgress: progress };
-  return {
-    ...run,
-    lordProgress: {
-      ...progress,
-      skillPoints: progress.skillPoints - 1,
-      attributes: { ...progress.attributes, [attribute]: progress.attributes[attribute] + 1 }
-    }
+  const lordProgress = {
+    ...progress,
+    skillPoints: progress.skillPoints - 1,
+    attributes: { ...progress.attributes, [attribute]: progress.attributes[attribute] + 1 }
   };
+  const army = attribute === 'vitality' ? applyHealthGrowth(run, lordProgress, run.army) : run.army;
+  return { ...run, lordProgress, army };
 }
 
 export function recruitUnit(run, unitId) {
@@ -494,11 +500,26 @@ export function updateArmyMember(run, instanceId, update) {
   };
 }
 
+// Use the same whole-gold quote for the garrison and the debit. Multiple
+// living keepers provide the best available rate to the entire roster.
+export function getRecoveryCost(run, member, maxHp) {
+  if (!member || member.hp == null || member.hp >= maxHp) return 0;
+  const base = member.hp === 0 ? 10 : Math.ceil((maxHp - member.hp) / 10);
+  if (getUnit(member.unitId)?.raceType !== 'undead') return base;
+  let discount = 0;
+  for (const keeper of run.army) {
+    if (keeper.hp === 0) continue;
+    const passive = getUnit(keeper.unitId)?.combat?.passives?.find(item => item.id === 'crypt_upkeep');
+    discount = Math.max(discount, passive?.recoveryDiscount ?? 0);
+  }
+  return Math.ceil(base * (1 - discount));
+}
+
 export function healUnit(run, instanceId, maxHp) {
   if (run.phase !== 'hub') return run;
   const member = run.army.find((item) => item.instanceId === instanceId);
   if (!member || member.hp === null || member.hp <= 0 || member.hp >= maxHp) return run;
-  const cost = Math.max(1, Math.ceil((maxHp - member.hp) / 10));
+  const cost = getRecoveryCost(run, member, maxHp);
   if (run.gold < cost) return run;
   return { ...updateArmyMember(run, instanceId, { hp: maxHp }), gold: run.gold - cost };
 }
@@ -506,7 +527,7 @@ export function healUnit(run, instanceId, maxHp) {
 export function reviveUnit(run, instanceId, maxHp) {
   if (run.phase !== 'hub') return run;
   const member = run.army.find((item) => item.instanceId === instanceId);
-  const cost = 10;
+  const cost = getRecoveryCost(run, member, maxHp);
   if (!member || member.hp !== 0 || run.gold < cost) return run;
   return { ...updateArmyMember(run, instanceId, { hp: Math.ceil(maxHp / 2) }), gold: run.gold - cost };
 }
@@ -534,11 +555,12 @@ export function discardDeadUnit(run, instanceId) {
 export function evolveUnit(run, instanceId, targetUnitId) {
   if (run.phase !== 'hub') return run;
   const member = run.army.find((item) => item.instanceId === instanceId);
-  const source = member && getUnit(member.unitId);
+  if (!member || member.hp === 0) return run;
+  const source = getUnit(member.unitId);
   const target = getUnit(targetUnitId);
   const requirements = getEvolutionRequirements(source);
   const ingredientEvolution = usesNecromancyIngredients(source);
-  if (!member || !source?.combat?.evolutions.includes(targetUnitId) || !target?.combat || !requirements || member.exp < requirements.experience || (ingredientEvolution ? (run.necromancyIngredients ?? 0) < requirements.gold : run.gold < requirements.gold)) return run;
+  if (!source?.combat?.evolutions.includes(targetUnitId) || !target?.combat || !requirements || member.exp < requirements.experience || (ingredientEvolution ? (run.necromancyIngredients ?? 0) < requirements.gold : run.gold < requirements.gold)) return run;
   return {
     ...updateArmyMember(run, instanceId, { unitId: targetUnitId, faction: target.faction, raceType: target.raceType, hp: null, exp: 0, position: null, tactics: tacticsForRank(target, member.tactics) }),
     ...(ingredientEvolution ? { necromancyIngredients: run.necromancyIngredients - requirements.gold } : { gold: run.gold - requirements.gold })
@@ -550,7 +572,88 @@ export function choosePath(run, path) {
   return { ...run, phase: 'battle', selectedPath: path, lastUnlockedUnitId: null };
 }
 
-export function finishBattle(run, { victory, outcome = victory ? 'victory' : 'defeat', army = run.army, battleExperienceReward = 0, participatedInstanceIds = army.map((member) => member.instanceId), necromancyIngredients = run.necromancyIngredients ?? 0, defeatedEnemyCount = 0, maxHpByInstance = {} }) {
+// Independent of enemy/combat RNG and difficulty, which can roll back on defeat.
+function rewardRng(run, stream) {
+  const key = `${run.seed}:${stream}:${run.domain.victories}`;
+  let seed = 2166136261;
+  for (const char of key) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619);
+  // Mix the entire counter before seeding the linear game RNG. Otherwise
+  // neighboring victory numbers produce almost fixed third/fourth tile offsets.
+  seed = Math.imul(seed ^ (seed >>> 16), 0x7feb352d);
+  seed = Math.imul(seed ^ (seed >>> 15), 0x846ca68b);
+  return createRunRng(seed ^ (seed >>> 16));
+}
+
+function rollTiles(run, id, rewardVersion = 2) {
+  // Roll the original six-terrain sequence first, even on guaranteed drops.
+  const rng = rewardRng(run, id);
+  const tiles = Array.from({ length: PATH_TILE_COUNTS[id] }, () => COMMON_TILES[Math.floor(rng() * COMMON_TILES.length)]);
+  if (rewardVersion === 1) return tiles;
+  const guaranteed = winsUntilRareChoice(run.domain) === 1;
+  if (guaranteed || rng() < RARE_TILE_CHANCES[id]) {
+    // A shared permutation assigns each route a unique type regardless of
+    // which routes rolled a drop or the order in which they were queried.
+    const rares = shuffledCopy(RARE_TILES, rewardRng(run, 'rare'));
+    tiles[tiles.length - 1] = rares[routeIds.indexOf(id)];
+  }
+  return tiles;
+}
+
+// Scouts reveal one actual tile per route. Prefer different leads when possible
+// without changing the roll, its order, or a pending battle's stored rewards.
+export function getRouteScouts(run) {
+  const [safe, rich, risky] = routeIds.map(id => {
+    const tiles = rollTiles(run, id);
+    const last = tiles.at(-1);
+    return isRareTile(last) ? [last] : tiles;
+  });
+  let best;
+  let variety = 0;
+  for (const a of safe) {
+    for (const b of rich) {
+      for (const c of risky) {
+        const distinct = new Set([a, b, c]).size;
+        if (distinct <= variety) continue;
+        best = { safe: a, rich: b, risky: c };
+        if (distinct === 3) return best;
+        variety = distinct;
+      }
+    }
+  }
+  return best;
+}
+
+/** Both the replay report and the commit use the same pre-battle snapshot. */
+export function getBattleRewards(run, { outcome, battleExperienceReward = 0, defeatedEnemyCount = 0 }, rewardVersion) {
+  const victory = outcome === 'victory';
+  const path = victory ? run.selectedPath : null;
+  const awardsTiles = path?.reward?.type === 'tiles';
+  // A pending pre-domain battle keeps its original payout, including existing mines.
+  const legacy = awardsTiles ? null : path;
+  const income = awardsTiles ? domainYield(run.domain) : { gold: 0, wood: 0, xp: 0, ingredients: 0 };
+  const domainIncome = { ...income, gold: income.gold + (victory ? run.mines : 0) };
+  const killExperience = Math.max(0, Number(battleExperienceReward) || 0);
+  return {
+    tileRewards: awardsTiles ? rollTiles(run, path.id, rewardVersion) : [],
+    domainIncome,
+    battleExperienceReward: killExperience,
+    lordExperienceReward: killExperience + domainIncome.xp + (legacy?.lordExperienceReward ?? 0),
+    goldReward: domainIncome.gold + (legacy?.goldReward ?? 0),
+    ingredientReward: domainIncome.ingredients + (victory ? Math.max(0, Number(defeatedEnemyCount) || 0) : 0),
+    skillPointReward: legacy?.skillPointReward ?? 0,
+    mineReward: legacy?.mineReward ?? 0,
+    economicLimitReward: legacy?.economicLimitReward ?? 0
+  };
+}
+
+function collectDomainIncome(domain, { tileRewards, domainIncome }) {
+  if (!tileRewards.length) return domain;
+  const stock = { ...domain.stock };
+  for (const tile of tileRewards) stock[tile] += 1;
+  return { ...domain, stock, victories: domain.victories + 1, wood: domain.wood + domainIncome.wood };
+}
+
+export function finishBattle(run, { victory, outcome = victory ? 'victory' : 'defeat', army = run.army, battleExperienceReward = 0, participatedInstanceIds = army.map((member) => member.instanceId), necromancyIngredients = run.necromancyIngredients ?? 0, defeatedEnemyCount = 0, maxHpByInstance = {} }, rewardVersion) {
   // The simulator may end at the round cap with both armies alive.  Keep that
   // draw distinct from a defeat: it preserves the battle state and earned
   // kill experience, but neither grants path rewards nor penalizes the run.
@@ -560,11 +663,10 @@ export function finishBattle(run, { victory, outcome = victory ? 'victory' : 'de
     ? run.difficulty + DIFFICULTY_GAIN_PER_VICTORY
     : isDefeat ? Math.max(1, run.difficulty - DIFFICULTY_LOSS_ON_DEFEAT) : run.difficulty;
   const lives = isDefeat ? run.lives - 1 : run.lives;
-  const rewards = isVictory ? run.selectedPath ?? {} : {};
-  const earnedBattleExperience = Math.max(0, Number(battleExperienceReward) || 0);
+  const rewards = getBattleRewards(run, { outcome, battleExperienceReward, defeatedEnemyCount }, rewardVersion);
   const participants = new Set(participatedInstanceIds);
   const survivors = army.filter((member) => participants.has(member.instanceId) && (member.hp === null || member.hp === undefined || Number(member.hp) > 0));
-  const experiencePerSurvivor = survivors.length > 0 ? earnedBattleExperience / survivors.length : 0;
+  const experiencePerSurvivor = survivors.length > 0 ? rewards.battleExperienceReward / survivors.length : 0;
   const experiencedArmy = army.map((member) => {
     // Reserve units neither fight nor receive battle experience.
     if (!participants.has(member.instanceId)) return member;
@@ -579,20 +681,21 @@ export function finishBattle(run, { victory, outcome = victory ? 'victory' : 'de
       exp: Math.min(experienceCap, currentExperience + gainedExperience)
     };
   });
-  const lordExperienceReward = earnedBattleExperience + (rewards.lordExperienceReward ?? 0);
-  const experiencedLordProgress = addLordExperience(run.lordProgress, lordExperienceReward);
+  const experiencedLordProgress = addLordExperience(run.lordProgress, rewards.lordExperienceReward);
   const lordProgress = isVictory
-    ? { ...experiencedLordProgress, skillPoints: experiencedLordProgress.skillPoints + (rewards.skillPointReward ?? 0) }
+    ? { ...experiencedLordProgress, skillPoints: experiencedLordProgress.skillPoints + rewards.skillPointReward }
     : experiencedLordProgress;
-  const isHardBattleVictory = isVictory && rewards.id === 'risky';
+  const isHardBattleVictory = isVictory && run.selectedPath?.id === 'risky';
   const hardBattleVictories = Math.max(0, Number(run.hardBattleVictories) || 0) + (isHardBattleVictory ? 1 : 0);
   const unlockedUnitIds = getUnlockedUnitIds(run);
   const lastUnlockedUnitId = isHardBattleVictory
     ? selectUnitUnlock(run, hardBattleVictories, unlockedUnitIds)
     : null;
-  let recoveredArmy = experiencedArmy.map((member) => {
+  const levelledArmy = lordProgress.level > (run.lordProgress?.level ?? 1)
+    ? applyHealthGrowth(run, lordProgress, experiencedArmy) : experiencedArmy;
+  let recoveredArmy = levelledArmy.map((member) => {
     const before = run.army.find((previous) => previous.instanceId === member.instanceId);
-    const wasLostThisBattle = Number(before?.hp ?? 1) !== 0 && Number(member.hp) === 0;
+    const wasLostThisBattle = before?.hp !== 0 && member.hp === 0;
     const unit = getUnit(member.unitId);
     const maxHp = maxHpByInstance instanceof Map ? maxHpByInstance.get(member.instanceId) : maxHpByInstance[member.instanceId];
     if (wasLostThisBattle && hasNecropolisFactionBonus(run) && unit?.faction === 'necropolis' && unit.raceType === 'undead' && Number.isFinite(maxHp)) {
@@ -619,13 +722,11 @@ export function finishBattle(run, { victory, outcome = victory ? 'victory' : 'de
     ...run,
     lives,
     difficulty: nextDifficulty,
-    gold: isVictory ? run.gold + (rewards.goldReward ?? 0) + run.mines : run.gold,
-    economicLimit: run.economicLimit + (rewards.economicLimitReward ?? 0),
-    mines: run.mines + (rewards.mineReward ?? 0),
-    // A fallen ally becomes an ingredient only when the player explicitly
-    // disposes of that body in the reserve. Enemy victories retain their
-    // existing battle reward here.
-    necromancyIngredients: Math.max(0, Number(necromancyIngredients) || 0) + (isVictory ? Math.max(0, Number(defeatedEnemyCount) || 0) : 0),
+    domain: collectDomainIncome(run.domain, rewards),
+    gold: run.gold + rewards.goldReward,
+    economicLimit: run.economicLimit + rewards.economicLimitReward,
+    mines: run.mines + rewards.mineReward,
+    necromancyIngredients: Math.max(0, Number(necromancyIngredients) || 0) + rewards.ingredientReward,
     unlockedUnitIds: lastUnlockedUnitId ? [...unlockedUnitIds, lastUnlockedUnitId] : unlockedUnitIds,
     hardBattleVictories,
     lastUnlockedUnitId,
@@ -637,22 +738,14 @@ export function finishBattle(run, { victory, outcome = victory ? 'victory' : 'de
   };
 }
 
-export function createPaths(difficulty, seed = 1) {
+export function createPaths(difficulty) {
   return [
     { id: 'safe', name: 'Тихий шлях', threat: difficulty },
     { id: 'rich', name: 'Золота дорога', threat: difficulty + 1 },
     { id: 'risky', name: 'Небезпечний перевал', threat: difficulty + 2 }
-  ].map((path) => {
-    const leadershipBudget = getEnemyLeadershipBudget(path.id, difficulty);
-    const reward = createPathReward(leadershipBudget, createEnemyRng(pathRewardSeed(seed, difficulty, path.id)));
-    return {
-      ...path,
-      leadershipBudget,
-      reward,
-      goldReward: reward.type === 'gold' ? reward.amount : 0,
-      lordExperienceReward: reward.type === 'lord_experience' ? reward.amount : 0,
-      skillPointReward: reward.type === 'skill_points' ? reward.amount : 0,
-      mineReward: reward.type === 'mines' ? reward.amount : 0
-    };
-  });
+  ].map((path) => ({
+    ...path,
+    leadershipBudget: getEnemyLeadershipBudget(path.id, difficulty),
+    reward: { type: 'tiles', amount: PATH_TILE_COUNTS[path.id] }
+  }));
 }

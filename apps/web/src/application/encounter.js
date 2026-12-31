@@ -1,7 +1,10 @@
 import {
+  applyFormationHealth,
+  campHealth,
   createUnitInstance,
   generateEnemyArmy,
   getBattleLordStats,
+  getBattleRewards,
   getRunLord,
   getTacticsFormation,
   getUnit,
@@ -29,7 +32,7 @@ export function resolveEncounter(battleRun, capturePresentation = true) {
   const fieldedLeadershipLimit = battleRun.economicLimit + (battleLordProfile.attributes?.leadership ?? 0);
   if (!battleRun.selectedPath || fieldedMembers.length === 0 || fieldedLeadership > fieldedLeadershipLimit) return;
   const battleLord = getBattleLordStats(battleLordProfile);
-  const alliesInBattle = fieldedMembers.map(member => {
+  const alliesInBattle = applyFormationHealth(fieldedMembers.map(member => {
     const definition = localizeUnit(getUnit(member.unitId));
     const unit = {
       ...createUnitInstance(definition, battleLord),
@@ -40,9 +43,9 @@ export function resolveEncounter(battleRun, capturePresentation = true) {
       tactics: campaignTactics(member, definition),
       battleCooldowns: { ...(member.battleCooldowns ?? {}) }
     };
-    unit.hp = member.hp ?? unit.maxHp;
+    unit.hp = Math.min(unit.maxHp, member.hp ?? unit.maxHp);
     return unit;
-  });
+  }));
   const enemyArmy = localizeEnemyArmy(
     generateEnemyArmy({
       pathId: battleRun.selectedPath.id,
@@ -52,18 +55,20 @@ export function resolveEncounter(battleRun, capturePresentation = true) {
     battleRun.selectedPath.id
   );
   const enemyLord = getBattleLordStats(enemyArmy.lord);
-  const enemiesInBattle = enemyArmy.units.map(member => ({
+  const enemiesInBattle = applyFormationHealth(enemyArmy.units.map(member => ({
     ...createUnitInstance(localizeUnit(getUnit(member.unitId)), enemyLord),
     id: member.id,
     unitId: member.unitId,
     position: member.position,
     lord: enemyLord
-  }));
+  })));
   const battle = simulateBattle({
     allies: alliesInBattle,
     enemies: enemiesInBattle,
     lord: battleLordProfile,
     allyFormationColumns: allyFormation.columns,
+    allyFormationRows: allyFormation.rows,
+    enemyFormationRows: enemyArmy.formation.rows,
     enemyFormationColumns: enemyArmy.formation.columns,
     enemyCrystal: enemyArmy.crystal,
     necromancyIngredients: battleRun.necromancyIngredients,
@@ -72,10 +77,12 @@ export function resolveEncounter(battleRun, capturePresentation = true) {
   });
   const outcome = battle.winner === 'ally' ? 'victory' : battle.winner === 'enemy' ? 'defeat' : 'draw';
   const victory = outcome === 'victory';
-  const battleExperienceReward = battle.enemies
-    .filter(unit => unit.hp === 0)
-    .reduce((total, unit) => total + (unit.experienceRewardOnKill ?? 0), 0);
-  const survivingUnitCount = battle.allies.filter(unit => unit.hp > 0).length;
+  const defeatedEnemies = battle.enemies.filter(unit => unit.hp === 0 && !unit.despawned);
+  const battleExperienceReward = defeatedEnemies.reduce((total, unit) => total + (unit.experienceRewardOnKill ?? 0), 0);
+  const rewards = getBattleRewards(battleRun, { outcome, battleExperienceReward, defeatedEnemyCount: defeatedEnemies.length });
+  const battleUnitByInstance = new Map(battle.allies.map(unit => [unit.id, unit]));
+  // Summons can survive the fight but do not share the permanent army's XP.
+  const survivingUnitCount = fieldedMembers.filter(member => battleUnitByInstance.get(member.instanceId)?.hp > 0).length;
   const unitExperienceReward = survivingUnitCount > 0 ? battleExperienceReward / survivingUnitCount : 0;
   const report = {
     victory,
@@ -99,16 +106,16 @@ export function resolveEncounter(battleRun, capturePresentation = true) {
     unitExperienceBefore: Object.fromEntries(fieldedMembers.map(member => [member.instanceId, member.exp ?? 0])),
     lordLevelBefore: battleLordProfile.level ?? 1,
     lordExperienceBefore: battleLordProfile.experience ?? 0,
-    lordExperienceReward:
-      battleExperienceReward + (victory ? (battleRun.selectedPath.lordExperienceReward ?? 0) : 0)
+    lordExperienceReward: rewards.lordExperienceReward,
+    tileRewards: rewards.tileRewards,
+    domainIncome: rewards.domainIncome
   };
-  const battleUnitByInstance = new Map(battle.allies.map(unit => [unit.id, unit]));
   const updatedArmy = battleRun.army.map(member => {
     const battleUnit = battleUnitByInstance.get(member.instanceId);
     if (!battleUnit) return member;
     return {
       ...member,
-      hp: battleUnit.hp,
+      hp: campHealth(battleUnit).hp,
       position: battleUnit.hp > 0 ? member.position : null,
       battleCooldowns: { ...(battleUnit.battleCooldowns ?? {}) }
     };
@@ -127,8 +134,8 @@ export function resolveEncounter(battleRun, capturePresentation = true) {
     battleExperienceReward,
     participatedInstanceIds: alliesInBattle.map(unit => unit.id),
     necromancyIngredients: battle.allyCrystal.necromancyIngredients ?? battleRun.necromancyIngredients,
-    defeatedEnemyCount: battle.enemies.filter(unit => unit.hp === 0).length,
-    maxHpByInstance: Object.fromEntries(battle.allies.map(unit => [unit.id, unit.maxHp]))
+    defeatedEnemyCount: defeatedEnemies.length,
+    maxHpByInstance: Object.fromEntries(battle.allies.map(unit => [unit.id, campHealth(unit).maxHp]))
   };
   return { replay, result, lord: battleLordProfile };
 }

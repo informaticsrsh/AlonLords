@@ -1,11 +1,13 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useState } from 'react';
 import {
+  RARE_TILES,
   createUnitInstance,
   discardDeadUnit,
   evolveUnit,
   getBattleLordStats,
   getEvolutionRequirements,
+  getRecoveryCost,
   getRecruitmentCost,
   getUnit,
   getUnitExperienceCap,
@@ -16,7 +18,7 @@ import {
 import { localizeUnit } from '../i18n';
 import { AbilityMark, Bar, Face, Icon } from './Insignia';
 import { Practice } from './Practice';
-import { amount, canHarvest, roman, usesIngredients } from './art';
+import { amount, art, canHarvest, roman, usesIngredients } from './art';
 import { abilityValue } from './progression';
 import { sound } from './world';
 
@@ -68,7 +70,7 @@ function Company({ run, uk, lord, member, pick, nameOf, unlocks, ready }) {
                 <Bar value={hp} max={max} />
                 <small>
                   {amount(hp)}/{amount(max)} HP{' '}
-                  {cap && (
+                  {cap > 0 && (
                     <>
                       {' '}
                       · {amount(item.exp)}/{cap} XP
@@ -117,7 +119,7 @@ function Review({
   const stats = getBattleLordStats(lord);
   const { maxHp } = createUnitInstance(unit, stats);
   const hp = member?.hp ?? maxHp;
-  const healCost = hp ? Math.max(1, Math.ceil((maxHp - hp) / 10)) : 10;
+  const healCost = getRecoveryCost(run, member, maxHp);
   const cap = getUnitExperienceCap(unit);
   const cost = getRecruitmentCost(unit);
   const budget = usesIngredients(unit) ? run.necromancyIngredients : run.gold;
@@ -193,7 +195,7 @@ function Review({
             <small>{uk ? 'Лідерство' : 'Leadership'}</small>
           </span>
         </div>
-        {member && cap && (
+        {member && cap > 0 && (
           <div className="r-xp">
             <Bar value={member.exp} max={cap} tone="xp" />
             {amount(member.exp)}/{cap} XP
@@ -310,6 +312,10 @@ function Review({
 
 export function Camp(props) {
   const { catalog, run, uk, setView, ready, nameOf } = props;
+  const stockCount = Object.values(run.domain.stock).reduce((sum, count) => sum + count, 0);
+  const rareCount = RARE_TILES.reduce((sum, tile) => sum + run.domain.stock[tile], 0);
+  const stockLabel = (uk ? 'Тайлів у запасі · ' : 'Tiles in stock · ') + stockCount +
+    (rareCount ? (uk ? ', із них рідкісних · ' : ', including rare · ') + rareCount : '');
   const [page, setPage] = useState(0);
   const [id, choose] = useState('');
   const [memberId, pick] = useState(null);
@@ -380,7 +386,7 @@ export function Camp(props) {
       {hired && (
         <div role="status" key={hired.instanceId + hired.kind} className="hired">
           <Icon name={hired.kind === 'promotion' ? 'crown' : hired.kind ? 'plus' : 'shield'} />
-          {localizeUnit(getUnit(hired.unitId)).name} ·{' '}
+          {nameOf(hired, run.army)} ·{' '}
           {{
             promotion: uk ? 'Новий ранг · У резерві' : 'Promoted · In reserve',
             healed: uk ? 'Здоров’я відновлено' : 'Fully healed',
@@ -422,6 +428,12 @@ export function Camp(props) {
             </button>
           )}
         </div>
+        <button className={'r-secondary holdings-link' + (rareCount ? ' holds-rare' : '')} title={stockLabel} onClick={() => setView('domain')}>
+          <img src={art('domain/wild')} alt="" />
+          <Icon name={rareCount ? 'jewel' : 'domain'} />
+          {uk ? 'Володіння' : 'Domain'}
+          <span title={stockLabel} aria-label={stockLabel}>{stockCount}</span>
+        </button>
         <button
           className={ready.length ? 'r-gold' : 'r-secondary'}
           disabled={!ready.length}

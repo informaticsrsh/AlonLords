@@ -1,0 +1,268 @@
+.marches .map-pin small {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  white-space: nowrap;
+}
+.marches .scouted-tile,
+.marches .route-tile-count,
+.aftermath .earned-tiles li > span {
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: linear-gradient(145deg, #fff2ba, #eeb758 60%, #a86b2a);
+}
+.marches .route-tile-count {
+  display: grid;
+  place-items: center;
+  width: 1.5em;
+  aspect-ratio: 0.87;
+  color: #211709;
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: none;
+}
+.marches .sealed-tiles {
+  white-space: nowrap;
+}
+.marches .route-spoils {
+  display: flex;
+  align-items: center;
+  gap: 0.04em;
+  filter: drop-shadow(0 2px 2px #030915);
+}
+.marches .scouted-tile {
+  display: block;
+  width: 2.35em;
+  aspect-ratio: .88;
+  padding: 2px;
+}
+.marches .scouted-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  clip-path: inherit;
+}
+.map-pin > span { position: relative; }
+.map-pin .scouted-tile {
+  width: 54%;
+  position: absolute;
+  right: -28%;
+  bottom: 5%;
+}
+.marches .scout-caption { font-size: .9em; }
+.marches .scout-caption small {
+  display: block;
+  color: var(--muted);
+  font-weight: 600;
+}
+.marches .scout-caption small.for-recipe { color: #a5dfff; }
+/* The blue marker identifies useful loot. Keep combat risk independent. */
+.marches .map-pin.risky b { border-color: #d07960; }
+.marches .map-pin.risky[aria-pressed='true'] b { background: #31151afa; border-color: #ffaf86; }
+.marches .map-pin.risky small { color: #ffb49a; }
+.marches .enemy-scouts small { text-wrap: balance; }
+.marches .kicker.route-risk {
+  display: flex;
+  letter-spacing: .12em;
+  gap: .35em 1em;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.marches .route-risk span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: .37em;
+  font-size: max(11px, 1.05em);
+  font-weight: 750;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #ffb69f;
+  white-space: nowrap;
+}
+.marches .route-risk .insignia { width: 1.05em; height: 1.05em; }
+.marches .map-pin .scouted-goal {
+  position: absolute;
+  right: -18%;
+  top: -24%;
+  width: clamp(20px, 3.2vh, 36px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  background: #0f2a40;
+  border-radius: 50%;
+  border: 1px solid #a5dfff;
+  box-shadow: 0 1px 7px #071622;
+}
+.marches .map-pin .scouted-goal .insignia { color: #b5e9ff; width: 75%; height: 75%; }
+.marches .sealed-tiles svg {
+  height: 2.1em;
+  width: 1.89em;
+}
+.marches .sealed-tiles svg + svg { margin-left: -.48em; }
+
+.aftermath .result-focus:has(.earned-tiles) {
+  gap: clamp(4px, 0.9vh, 12px);
+}
+.aftermath .result-focus:has(.earned-tiles) .result-seal {
+  width: min(16vw, 22vh);
+  height: min(12vw, 15vh);
+}
+.aftermath .result-focus:has(.earned-tiles) h1 {
+  font-size: min(4.8vw, 7.5vh);
+}
+.aftermath .earned-tiles,
+.aftermath .domain-income {
+  flex: none;
+  width: 100%;
+}
+.aftermath .earned-tiles .gold-thread {
+  display: flex;
+  height: auto;
+  margin: 0 auto 0.7em;
+}
+.aftermath .earned-tiles ul,
+.aftermath .domain-income ul {
+  list-style: none;
+  display: flex;
+  justify-content: center;
+}
+.aftermath .earned-tiles ul {
+  gap: 2%;
+}
+.aftermath .earned-tiles li {
+  animation: reveal-spoil .46s cubic-bezier(.23,.72,.27,1) backwards;
+  width: min(23%, 7.5em);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35em;
+  font-size: max(12px, 0.92em);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  filter: drop-shadow(0 3px 3px #040812a1);
+}
+.aftermath .earned-tiles li:nth-child(2) { animation-delay: .09s; }
+.aftermath .earned-tiles li:nth-child(3) { animation-delay: .18s; }
+.aftermath .earned-tiles li:nth-child(4) { animation-delay: .27s; }
+@keyframes reveal-spoil {
+  from { opacity: 0; transform: perspective(450px) rotateY(-65deg) translateY(12%); }
+  65% { filter: brightness(1.35) drop-shadow(0 0 .45em #ffe19885); }
+}
+.aftermath .earned-tiles li > span {
+  width: min(100%, clamp(48px, 8.6vh, 104px));
+  aspect-ratio: 0.87;
+  padding: 2px;
+}
+.aftermath .earned-tiles img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  clip-path: inherit;
+}
+.aftermath .domain-income {
+  padding: 0.65em 0;
+  background: linear-gradient(90deg, transparent, #071323d9 20% 80%, transparent);
+  border-block: 1px solid;
+  border-image: linear-gradient(90deg, transparent, var(--rule) 25% 75%, transparent) 1;
+}
+.aftermath .domain-income ul {
+  margin-top: 0.4em;
+  flex-wrap: wrap;
+  gap: 0.3em 1.2em;
+  font-size: max(13px, 0.9em);
+  font-weight: 600;
+}
+.aftermath .domain-income li {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.aftermath .domain-income b {
+  color: var(--gold);
+  font-weight: 800;
+}
+.aftermath .battle-xp span {
+  display: block;
+}
+.aftermath .battle-xp:has(.kicker) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 1.2em;
+}
+.aftermath .battle-xp .kicker {
+  width: 100%;
+  color: var(--muted);
+}
+.aftermath .victory-actions .r-secondary {
+  margin-left: auto;
+}
+
+@media (max-width: 760px) {
+  .aftermath .result-focus:has(.earned-tiles) .result-seal {
+    width: 132px;
+    height: 90px;
+  }
+  .aftermath .result-focus:has(.earned-tiles) h1 {
+    font-size: 38px;
+  }
+  .aftermath .victory-actions {
+    gap: 6px;
+  }
+  .aftermath .victory-actions button {
+    padding-inline: 0.75em;
+    min-height: 44px;
+    font-size: 13px;
+    gap: 0.45em;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .marches .kicker.route-risk { justify-content: space-between; font-size: clamp(9px, 2.55vw, 12px); }
+  .marches .map-pin.risky b { translate: -2vw; }
+  .marches .map-pin b {
+    padding-inline: 0.45em;
+    max-width: 28vw;
+    clip-path: polygon(0 50%, 5px 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 5px 100%);
+  }
+  .marches .map-pin small {
+    gap: 0.3em;
+    margin-top: 0.25em;
+  }
+  .marches .sealed-tiles svg {
+    height: 1.8em;
+    width: 1.62em;
+  }
+}
+@media (max-width: 520px) {
+  .aftermath .victory-actions .r-quiet {
+    width: 44px;
+    flex: none;
+  }
+  .aftermath .victory-actions .r-quiet span {
+    display: none;
+  }
+  .aftermath .victory-actions .r-quiet .insignia {
+    width: 1.65em;
+    height: 1.65em;
+  }
+  .aftermath .victory-actions .r-gold,
+  .aftermath .victory-actions .r-secondary {
+    flex: 1;
+  }
+}
+@media (max-height: 565px) and (orientation: landscape) {
+  .marches .kicker.route-risk { gap: .12em .65em; }
+  .marches .scout-caption small { display: none; }
+  .marches .route-spoils .scouted-tile { width: 1.65em; }
+  .marches .route-spoils svg { display: none; }
+  .marches .sealed-tiles svg {
+    height: 1.5em;
+    width: 1.35em;
+  }
+  .aftermath .victory-actions button {
+    min-height: 36px;
+  }
+}

@@ -156,10 +156,14 @@ export function passiveText(p, uk) {
     spirit_call: ['Шанс покликати духа після вбивства', 'Chance to call a spirit on kill', pct],
     spectral_frenzy: ['Сила атаки за кожного союзника поруч', 'Attack per adjacent ally', pct],
     call_the_bound: ['На початку бою викликає духів', 'Calls spirits at battle start', n],
-    battlefield_grave: ['Могили на початку бою', 'Graves at battle start', n],
-    daily_interment: ['Інгредієнти за день', 'Ingredients per day', n],
-    grave_replenish: ['Інтервал появи нової могили', 'Interval between new graves', p.cooldown],
-    corpse_defilement: ['Знижує витрати кристала на призов', 'Reduces crystal cost of summons', pct],
+    battlefield_grave: ['Могили на початку бою', 'Graves at battle start', p.graveCount ?? n],
+    daily_interment: ['Щоденний збір інгредієнтів у цьому режимі не діє', 'Daily ingredient gathering is inactive in this mode'],
+    grave_replenish: [`Створює могилу на вільній клітинці кожні ${p.cooldown} ходи`, `Adds a grave to a free cell every ${p.cooldown} turns`],
+    corpse_defilement: [
+      'Знижка на призов для некромантів ' + (p.radius ? 'у радіусі ' + p.radius + ' клітинок' : 'на всьому полі'),
+      'Summoning discount for necromancers ' + (p.radius ? 'within ' + p.radius + ' cells' : 'anywhere on the field'),
+      pct
+    ],
     crypt_upkeep: ['Знижує вартість відновлення нежиті', 'Reduces undead recovery cost', pct]
   };
   const row = titles[p.id.toLowerCase()];

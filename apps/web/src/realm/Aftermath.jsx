@@ -1,12 +1,15 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useRef, useState } from 'react';
-import { BATTLE_TIME_LIMIT_SECONDS, getUnit } from '@empire/game-core';
+import { BATTLE_TIME_LIMIT_SECONDS, getUnit, isRareTile } from '@empire/game-core';
 import { localizePath, localizeUnit } from '../i18n';
 import { AbilityMark, Bar, Face, Icon } from './Insignia';
-import { definition, eventName } from './timeline';
+import { battleDefinition, eventName } from './timeline';
+import { term } from './combatCopy';
+import { soldierName } from './deployment';
 import { Reward } from './Marches';
 import { companyExperience } from '../application/results';
-import { amount, art } from './art';
+import { amount, art, canHarvest } from './art';
+import { tileName, tileArt } from './domain/content';
 import { sound } from './world';
 
 function Record({ report, uk, run, lord, replay, entry }) {
@@ -22,7 +25,10 @@ function Record({ report, uk, run, lord, replay, entry }) {
     ['ally', report.allies],
     ['enemy', report.enemies]
   ]) {
-    for (const unit of army) units.set(unit.id, { ...unit, side, definition: definition(unit, uk) });
+    for (const unit of army) {
+      const definition = battleDefinition(unit, uk, army, side === 'ally' ? run.army : undefined);
+      units.set(unit.id, { ...unit, side, definition });
+    }
   }
   return (
     <section className="chronicle">
@@ -72,6 +78,7 @@ function Record({ report, uk, run, lord, replay, entry }) {
                       </>
                     )}
                     {event.isCritical && ' ✦'} {event.isEvaded && (uk ? 'Ухил' : 'Evade')}
+                    {event.isImmune && <> · {uk ? 'Імунітет' : 'Immune'} ({term(event.damageType, uk)})</>}
                     {event.guardianId && (
                       <>
                         {' '}
@@ -102,7 +109,12 @@ function Record({ report, uk, run, lord, replay, entry }) {
                       <b>{item.definition.name}</b>
                       <Bar value={unit.hp} max={unit.maxHp} />
                       <small>
-                        {amount(unit.hp)} / {amount(unit.maxHp)} HP
+                        {unit.despawned
+                          ? (uk ? 'Призов зник' : 'Summon vanished')
+                          : `${amount(unit.hp)} / ${amount(unit.maxHp)} HP`}
+                        {unit.hp === 0 && member?.hp > 0 && (
+                          <> · {uk ? 'У таборі' : 'In camp'} {amount(member.hp)} HP</>
+                        )}
                         {member && (
                           <>
                             {' '}
@@ -135,13 +147,62 @@ function Record({ report, uk, run, lord, replay, entry }) {
   );
 }
 
+function EarnedTiles({ tiles, uk }) {
+  return (
+    <div className="earned-tiles">
+      <h3 className="gold-thread kicker">{uk ? 'Здобуті тайли' : 'Tiles earned'}</h3>
+      <ul>
+        {tiles.map((type, index) => (
+          <li key={index} className={isRareTile(type) ? 'earned-rare' : undefined}
+            title={isRareTile(type) ? (uk ? 'Рідкісна земля' : 'Rare land') : undefined}>
+            <span>
+              <img src={tileArt(type)} alt="" />
+              {isRareTile(type) && <Icon name="jewel" />}
+            </span>
+            {tileName(type, uk)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function DomainIncome({ income, uk }) {
+  const gains = [
+    ['gold', income.gold, uk ? 'Золото' : 'Gold'],
+    ['wood', income.wood, uk ? 'Деревина' : 'Wood'],
+    ['crown', income.xp, uk ? 'Досвід лорда' : 'Lord XP'],
+    ['flask', income.ingredients, uk ? 'Інгредієнти' : 'Ingredients']
+  ].filter(([, value]) => value > 0);
+  if (!gains.length) return null;
+  return (
+    <div className="domain-income">
+      <h3 className="kicker">{uk ? 'Дохід від володінь' : 'Domain income'}</h3>
+      <ul>
+        {gains.map(([icon, value, label]) => (
+          <li key={icon}>
+            <Icon name={icon} />
+            {label} <b>+{amount(value)}</b>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function Aftermath({ uk, lastBattle: report, run, lord, go, proceed, replay, details, entry }) {
   useEffect(() => {
     sound('banner');
   }, []);
-  const { victory, outcome, rounds, path } = report;
+  const { victory, outcome, rounds, path, tileRewards, domainIncome } = report;
   const recovered = run.army.find(m => m.instanceId === run.exhaustionRecovery?.instanceId);
+  const harvested = victory && canHarvest(lord) ? report.enemies.filter(unit => unit.hp === 0 && !unit.despawned).length : 0;
+  const lastHits = report.events.slice(-5);
+  const immuneDraw = outcome === 'draw' && lastHits.length === 5 &&
+    lastHits.every(event => event.isImmune && event.targetId === lastHits[0].targetId && event.attackerId === lastHits[0].attackerId);
   const end = run.phase === 'game_over';
+  const canVisitDomain = victory && !end;
+  const replayLabel = uk ? 'Повтор бою' : 'Battle replay';
   return (
     <section className={`aftermath ${outcome}`}>
       <div className="result-scroll">
@@ -157,10 +218,20 @@ export function Aftermath({ uk, lastBattle: report, run, lord, go, proceed, repl
                 : { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' })[outcome]
             }
           </h1>
-          <div className="gold-thread">
-            <i />
-          </div>
-          {victory && <Reward reward={path.reward} uk={uk} />}
+          {victory && tileRewards?.length > 0 ? (
+            <EarnedTiles tiles={tileRewards} uk={uk} />
+          ) : (
+            <>
+              <div className="gold-thread">
+                <i />
+              </div>
+              {victory && path.reward?.type !== 'tiles' && <Reward reward={path.reward} uk={uk} />}
+            </>
+          )}
+          {victory && domainIncome && <DomainIncome income={domainIncome} uk={uk} />}
+          {harvested > 0 && (
+            <p><Icon name="flask" /> {uk ? 'Інгредієнти за перемогу' : 'Victory ingredients'} +{harvested}</p>
+          )}
           {outcome === 'defeat' && (
             <p>
               <Icon name="heart" /> −1 · {uk ? 'Залишилось життів' : 'Lives left'} {run.lives}
@@ -171,16 +242,24 @@ export function Aftermath({ uk, lastBattle: report, run, lord, go, proceed, repl
               {uk
                 ? 'Ліміт часу. Без втрати життя й нагороди за шлях.'
                 : 'Time limit. No life lost or route reward.'}{' '}
-              ({BATTLE_TIME_LIMIT_SECONDS} s)
+              ({BATTLE_TIME_LIMIT_SECONDS} {uk ? 'с' : 's'})
             </p>
           )}
+          {immuneDraw && (
+            <p>{uk
+              ? 'Останні удари зупинив імунітет. Змініть стрій або тип шкоди.'
+              : 'Immunity blocked the final hits. Try a different formation or damage type.'}</p>
+          )}
           {report.battleExperienceReward > 0 && (
-            <p>
-              +{amount(report.battleExperienceReward)} XP · {lord.name}
+            <p className="battle-xp">
+              {victory && domainIncome && <span className="kicker">{uk ? 'Досвід за бій' : 'Battle XP'}</span>}
+              <span>
+                +{amount(report.battleExperienceReward)} XP · {lord.name}
+              </span>
               {report.survivingUnitCount > 0 && (
-                <>
-                  <br />+{amount(companyExperience(report, run.army))} XP · {uk ? 'загін' : 'company'}
-                </>
+                <span>
+                  +{amount(companyExperience(report, run.army))} XP · {uk ? 'загін' : 'company'}
+                </span>
               )}
             </p>
           )}
@@ -197,7 +276,7 @@ export function Aftermath({ uk, lastBattle: report, run, lord, go, proceed, repl
           {recovered && (
             <p className="recovery">
               {uk ? 'Лазарет повернув бійця в резерв' : 'The infirmary restored a reserve soldier'} ·{' '}
-              {localizeUnit(getUnit(recovered.unitId)).name} ({recovered.hp} HP)
+              {soldierName(recovered, run.army)} ({amount(recovered.hp)} HP)
             </p>
           )}
           {end && <p>{uk ? 'Похід завершено' : 'Campaign ended'}</p>}
@@ -208,15 +287,28 @@ export function Aftermath({ uk, lastBattle: report, run, lord, go, proceed, repl
         </div>
         <Record report={report} uk={uk} lord={lord} run={run} replay={replay} entry={entry} />
       </div>
-      <footer className="march-actions">
-        <button className="r-quiet" onClick={() => replay()}>
+      <footer className={canVisitDomain ? 'march-actions victory-actions' : 'march-actions'}>
+        <button className="r-quiet" aria-label={replayLabel} title={replayLabel} onClick={() => replay()}>
           <Icon name="replay" />
-          {uk ? 'Повтор бою' : 'Battle replay'}
+          <span>{replayLabel}</span>
         </button>
-        <button className="r-gold" onClick={end ? () => go('faction') : proceed}>
-          {end ? (uk ? 'Новий похід' : 'New campaign') : uk ? 'Продовжити похід' : 'Continue campaign'}
-          <Icon name="arrow" />
-        </button>
+        {canVisitDomain ? (
+          <>
+            <button className="r-secondary" onClick={() => proceed()}>
+              <Icon name="camp" />
+              {uk ? 'До табору' : 'Continue to camp'}
+            </button>
+            <button className="r-gold" onClick={() => proceed('domain')}>
+              {uk ? 'Володіння' : 'Domain'}
+              <Icon name="arrow" />
+            </button>
+          </>
+        ) : (
+          <button className="r-gold" onClick={end ? () => go('faction') : () => proceed()}>
+            {end ? (uk ? 'Новий похід' : 'New campaign') : uk ? 'Продовжити похід' : 'Continue campaign'}
+            <Icon name="arrow" />
+          </button>
+        )}
       </footer>
     </section>
   );

@@ -8148,6 +8148,7 @@
       "passives": [
         {
           "id": "battlefield_grave",
+          "graveCount": 1,
           "trigger": "ON_BATTLE_START",
           "effect": "створює 1 мітку трупа (corpse marker) на вільній клітинці свого боку"
         },
@@ -8238,6 +8239,7 @@
       "passives": [
         {
           "id": "battlefield_grave",
+          "graveCount": 2,
           "trigger": "ON_BATTLE_START",
           "effect": "створює 2 мітки трупа на вільних клітинках свого боку"
         },
@@ -8328,6 +8330,7 @@
       "passives": [
         {
           "id": "battlefield_grave",
+          "graveCount": 1,
           "trigger": "ON_BATTLE_START",
           "effect": "1 мітка трупа на вільній клітинці свого боку"
         },
@@ -8417,6 +8420,7 @@
       "passives": [
         {
           "id": "battlefield_grave",
+          "graveCount": 3,
           "trigger": "ON_BATTLE_START",
           "effect": "створює 3 мітки трупа на вільних клітинках свого боку"
         },
@@ -8512,11 +8516,14 @@
       "passives": [
         {
           "id": "battlefield_grave",
+          "graveCount": 2,
           "trigger": "ON_BATTLE_START",
           "effect": "2 мітки трупа на вільних клітинках свого боку"
         },
         {
           "id": "corpse_defilement",
+          "summonDiscount": 0.2,
+          "radius": 3,
           "trigger": "ON_TURN_START",
           "appliesTo": "усі юніти лінії Некромантів у радіусі 3",
           "effect": "-20% до mana_cost їхніх summon-дій"
@@ -8607,6 +8614,7 @@
       "passives": [
         {
           "id": "battlefield_grave",
+          "graveCount": 1,
           "trigger": "ON_BATTLE_START",
           "effect": "1 мітка трупа на вільній клітинці свого боку"
         },
@@ -8696,6 +8704,7 @@
       "passives": [
         {
           "id": "battlefield_grave",
+          "graveCount": 1,
           "trigger": "ON_BATTLE_START",
           "effect": "1 мітка трупа на вільній клітинці свого боку"
         },
@@ -8706,6 +8715,7 @@
         },
         {
           "id": "crypt_upkeep",
+          "recoveryDiscount": 0.15,
           "effect": "-15% до вартості пост-бойового відновлення/воскресіння власних undead-юнітів (стратегічний шар)"
         }
       ]
@@ -8787,6 +8797,7 @@
       "passives": [
         {
           "id": "battlefield_grave",
+          "graveCount": 4,
           "trigger": "ON_BATTLE_START",
           "effect": "створює 4 мітки трупа на вільних клітинках свого боку"
         },
@@ -8880,11 +8891,13 @@
       "passives": [
         {
           "id": "battlefield_grave",
+          "graveCount": 2,
           "trigger": "ON_BATTLE_START",
           "effect": "2 мітки трупа на вільних клітинках свого боку"
         },
         {
           "id": "corpse_defilement",
+          "summonDiscount": 0.35,
           "trigger": "ON_TURN_START",
           "appliesTo": "усі юніти лінії Некромантів на всьому полі",
           "effect": "-35% до mana_cost їхніх summon-дій"
@@ -8973,6 +8986,7 @@
       "passives": [
         {
           "id": "battlefield_grave",
+          "graveCount": 1,
           "trigger": "ON_BATTLE_START",
           "effect": "1 мітка трупа на вільній клітинці свого боку"
         },
@@ -9060,6 +9074,7 @@
       "passives": [
         {
           "id": "battlefield_grave",
+          "graveCount": 1,
           "trigger": "ON_BATTLE_START",
           "effect": "1 мітка трупа на вільній клітинці свого боку"
         },
@@ -9070,6 +9085,7 @@
         },
         {
           "id": "crypt_upkeep",
+          "recoveryDiscount": 0.3,
           "effect": "-30% до вартості пост-бойового відновлення/воскресіння власних undead-юнітів (стратегічний шар, армія цілком)"
         }
       ]

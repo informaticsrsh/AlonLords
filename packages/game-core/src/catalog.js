@@ -48,7 +48,14 @@ const combatSchema = z.object({
   evolutions: z.array(z.string()),
   expToUpgrade: z.number().int().positive().nullable().optional(),
   expRewardOnKill: z.number().int().positive().optional(),
-  passives: z.array(z.object({ id: z.string(), effect: z.string() }).passthrough()).optional()
+  passives: z.array(z.object({
+    id: z.string(),
+    effect: z.string(),
+    graveCount: z.number().int().positive().optional(),
+    summonDiscount: z.number().min(0).max(1).optional(),
+    radius: z.number().int().nonnegative().optional(),
+    recoveryDiscount: z.number().min(0).max(1).optional()
+  }).passthrough()).optional()
 }).passthrough();
 
 const unitSchema = z.object({
@@ -84,7 +91,10 @@ const ACTION_FIELDS = new Set([
   'onHitControl', 'onHitDebuff', 'onHitEffect', 'onKillSpread', 'reflectPct', 'splashRadius', 'summon', 'usesPerBattle'
 ]);
 const TARGET_RULE_FIELDS = new Set(['side', 'selection', 'count', 'aoeOrigin', 'aoeShape', 'includeTargetNeighbors', 'width']);
-const PASSIVE_FIELDS = new Set(['id', 'appliesTo', 'condition', 'cooldown', 'effect', 'formula', 'lastRites', 'maxActiveSummons', 'shape', 'trigger', 'type']);
+const PASSIVE_FIELDS = new Set([
+  'id', 'appliesTo', 'condition', 'cooldown', 'effect', 'formula', 'lastRites', 'maxActiveSummons', 'shape', 'trigger', 'type',
+  'graveCount', 'summonDiscount', 'radius', 'recoveryDiscount'
+]);
 
 function unexpectedFields(value, allowed) {
   return Object.keys(value ?? {}).filter((field) => !allowed.has(field));

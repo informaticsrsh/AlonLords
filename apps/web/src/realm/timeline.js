@@ -1,10 +1,19 @@
 import { getUnit } from '@empire/game-core';
 import { localizeUnit } from '../i18n.js';
 import { summonName, unitLine } from './art.js';
+import { soldierName } from './deployment.js';
 
 export function definition(unit, uk) {
   const source = getUnit(unit.unitId);
   return source ? localizeUnit(source) : { ...unit, id: unit.unitId, name: summonName(unit.unitId, uk), tier: 1 };
+}
+
+// The roster order at the end of a battle also covers later summons. Use
+// the same names when seeking backwards, in the log and in the final report.
+export function battleDefinition(unit, uk, army, garrison) {
+  const info = definition(unit, uk);
+  const roster = garrison && !unit.unitId.startsWith('summon:') ? garrison : army;
+  return { ...info, name: soldierName(unit, roster, info.name) };
 }
 
 const key = ({ row, column }) => row + ':' + column;
@@ -36,13 +45,13 @@ export function stageLayout(frames) {
     const position = unit.position ?? { row: 0, column: 0 };
     const lane = lanes.indexOf(position.column);
     const row = ranks.indexOf(position.row);
-    // A starting grave can be outside the cropped formation. Show it on the
-    // ground next to the army instead of treating -1 as a visible rank.
+    // Unused graves outside the cropped formation need separate positions,
+    // without stretching the active lanes or shrinking every soldier.
     if (lane < 0 || row < 0)
       return {
-        x: width * (0.5 - direction * 0.045),
-        y: height * 0.65,
-        h: Math.min(height * scale, width * 0.2),
+        x: width * (0.5 - direction * (0.024 + 0.036 * position.row)),
+        y: height * (0.42 + 0.08 * position.column),
+        h: Math.min(height * scale, width * 0.15, height * 0.16),
         direction
       };
     const depth = getUnit(unit.unitId)?.gridFootprint?.rows ?? 1;
@@ -163,12 +172,17 @@ function legacyFrames(battle) {
   return frames;
 }
 
-export function buildTimeline(replay, uk) {
+export function buildTimeline(replay, uk, garrison) {
   const { battle, initialAllies, initialEnemies } = replay;
   const detailed = validPresentation(replay);
   const sources = detailed ? battle.presentation : legacyFrames(battle);
   const units = new Map();
-  const add = (unit, side) => units.set(unit.id, { ...unit, side, definition: definition(unit, uk) });
+  const add = (unit, side) => {
+    const info = side === 'ally'
+      ? battleDefinition(unit, uk, battle.allies, garrison)
+      : battleDefinition(unit, uk, battle.enemies);
+    units.set(unit.id, { ...unit, side, definition: info });
+  };
   initialAllies.forEach(unit => add(unit, 'ally'));
   initialEnemies.forEach(unit => add(unit, 'enemy'));
   let start = 0,
@@ -249,6 +263,29 @@ export function turnForEvent(frames, eventIndex) {
   if (!Number.isInteger(eventIndex) || eventIndex < 0) return 0;
   const index = frames.findIndex(frame => frame.end > eventIndex);
   return Math.max(0, index);
+}
+
+// A finished simulation can contain dozens of identical, ineffective attacks.
+// Keep all frames for seeking and replays. Only the first viewing of a draw
+// may jump over the middle of a completely unchanged final sequence.
+export function repeatedImmunity(frames, outcome) {
+  if (outcome !== 'draw') return null;
+  const last = frames.length - 1;
+  const hit = frames[last]?.primary;
+  if (!hit?.isImmune) return null;
+  let first = last + 1;
+  for (let index = last; index > 0; index--) {
+    const frame = frames[index];
+    const before = frames[index - 1];
+    const attack = frame.primary;
+    if (frame.events.length !== 1 || frame.changes?.length !== 0 || frame.graves !== before.graves ||
+      frame.mana !== before.mana || frame.enemyMana !== before.enemyMana ||
+      frame.ingredients !== before.ingredients || frame.faith !== before.faith ||
+      !attack?.isImmune || attack.isCritical || attack.effect || attack.hpBefore !== attack.hpAfter ||
+      attack.attackerId !== hit.attackerId || attack.actionId !== hit.actionId || attack.targetId !== hit.targetId) break;
+    first = index;
+  }
+  return last - first >= 5 ? { from: first + 1, to: last, skipped: last - first - 2 } : null;
 }
 
 // Round boundaries on long recordings must stay far enough apart that

@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BATTLE_TIME_LIMIT_SECONDS, choosePath, createDefaultTactics, createGrid, createPaths as createCorePaths, createRun, createUnitInstance, discardDeadUnit, evolveUnit, generateEnemyArmy as generateCoreEnemyArmy, getActionUsesPerBattle, getBattleLordStats, getEvolutionRequirements, getLord as getCoreLord, getLordSkillEffects, getRecruitmentCost, getRecruitableUnits as getCoreRecruitableUnits, getRunLord as getCoreRunLord, getTacticsFormation, getUnit as getCoreUnit, getUnitExperienceCap, getUnitUnlockProgress, healUnit, lords as allLords, moveUnit, recruitUnit, reviveUnit, spendLordAttributePoint, units as allUnits, updateArmyMember } from '@empire/game-core';
+import { BATTLE_TIME_LIMIT_SECONDS, choosePath, createDefaultTactics, createGrid, createPaths as createCorePaths, createRun, createUnitInstance, discardDeadUnit, evolveUnit, generateEnemyArmy as generateCoreEnemyArmy, getActionUsesPerBattle, getBattleLordStats, getEvolutionRequirements, getLord as getCoreLord, getLordSkillEffects, getRecruitmentCost, getRecruitableUnits as getCoreRecruitableUnits, getRouteScouts, getRunLord as getCoreRunLord, getTacticsFormation, getUnit as getCoreUnit, getUnitExperienceCap, getUnitUnlockProgress, healUnit, isRareTile, lords as allLords, moveUnit, recruitUnit, reviveUnit, spendLordAttributePoint, units as allUnits, updateArmyMember } from '@empire/game-core';
 import { getStoredLocale, localeStorageKey, localizeEnemyArmy, localizeLord, localizePath, localizeUnit, observeLocalizedContent, setActiveLocale, supportedLocales, translate, translateActive } from './i18n';
 import './styles.css';
 import { createCampaignStore } from './application/campaign.js';
@@ -13,6 +13,8 @@ import { formationSeed, resolveEncounter } from './application/encounter.js';
 import { targetPriorityOptions, movePriorityItem, actionPriorityOrder, actionConditionKind, actionRuleFor, targetPriorityOrder, canConfigureTargetsFor } from './application/tactics.js';
 import { Profile } from './realm/Profile';
 import { Orders } from './realm/Orders';
+import { scoutLabel, tileName } from './realm/domain/content';
+import { soldierDefinition, soldierName as deploymentMemberName } from './realm/deployment.js';
 
 const query = new window.URLSearchParams(window.location.search);
 const classic = query.get('classic') === '1';
@@ -156,8 +158,13 @@ function formatStat(value) {
   return Number.isInteger(numericValue) ? numericValue : Number(numericValue.toFixed(1));
 }
 
-function formatPathReward(reward) {
-  if (!reward) return 'немає';
+function formatPathReward(reward, locale, known) {
+  if (!reward) return locale === 'uk' ? 'немає' : 'none';
+  if (reward.type === 'tiles' && known) {
+    const rare = isRareTile(known) ? (locale === 'uk' ? 'Рідкісна земля · ' : 'Rare land · ') : '';
+    return rare + scoutLabel(known, reward.amount, locale === 'uk');
+  }
+  if (reward.type === 'tiles') return `+${reward.amount} ${locale === 'uk' ? 'випадкові тайли' : 'random tiles'}`;
   const labels = {
     gold: 'золота',
     lord_experience: 'досвіду лорду',
@@ -487,7 +494,7 @@ function UnitDetails({ unit: initialUnit, lord, member: sourceMember, onClose })
             <span>{effectNames[action.effectKind] ?? action.effectKind} · {action.rangeType === 'melee' ? 'ближня' : 'дальня'} дія · {actionTargetDescription(action)}</span>
             {breakdown && <strong>{effectNames[action.effectKind] ?? 'Ефект'}: {formatStat(breakdown.result)}</strong>}
             {breakdown && <small className="formula">Розрахунок: {breakdown.calculation}</small>}
-            <small>{action.manaCost ? `Вартість: ${action.manaCost} сили кристала` : 'Без витрат сили кристала'}{action.ingredientCost ? ` · ${action.ingredientCost} інгредієнт${action.ingredientCost > 1 ? 'и' : ''}` : ''}{action.maxActiveSummons ? ` · ліміт призовів: ${action.maxActiveSummons}` : ''}{usesPerBattle ? ` · застосувань за бій: ${usesPerBattle}` : ''}{action.cooldown ? ` · Відновлення: ${action.cooldown} ходи` : ''}</small>
+            <small>{action.manaCost ? `Вартість: ${action.manaCost} сили кристала` : 'Без витрат сили кристала'}{action.ingredientCost ? ` · ${action.ingredientCost} інгредієнт${action.ingredientCost > 1 ? 'и' : ''}` : ''}{action.ingredientAltCast ? ` · без тіла чи могили: ${action.ingredientAltCast.cost} інгредієнт` : ''}{action.maxActiveSummons ? ` · ліміт призовів: ${action.maxActiveSummons}` : ''}{usesPerBattle ? ` · застосувань за бій: ${usesPerBattle}` : ''}{action.cooldown ? ` · Відновлення: ${action.cooldown} ходи` : ''}</small>
           </div>;
         })}
       </div>
@@ -533,7 +540,7 @@ function TacticsModal({ member, unit, onClose, onChange }) {
                   {conditionKind === 'effect' && <label>Ефект навички на цілі<select value={rule.effectState} onChange={(event) => updateActionRule(action, { effectState: event.target.value })}><option value="missing">Накладати, якщо ефекту ще немає</option><option value="any">Не враховувати</option></select></label>}
                   <label>Заряд кристалу<select value={rule.crystal} onChange={(event) => updateActionRule(action, { crystal: event.target.value })}><option value="enough">Достатньо для навички</option><option value="at_least">Не нижче</option><option value="at_most">Не вище</option></select></label>
                   {rule.crystal !== 'enough' && <label>Поріг заряду<input type="number" min="0" value={rule.crystalValue} onChange={(event) => updateActionRule(action, { crystalValue: Math.max(0, Number(event.target.value) || 0) })} /></label>}
-                  {action.ingredientCost && <><label>Інгредієнти<select value={rule.ingredient} onChange={(event) => updateActionRule(action, { ingredient: event.target.value })}><option value="auto">Автоматично</option><option value="disabled">Не витрачати</option></select></label><label>Резерв<input type="number" min="0" value={rule.ingredientReserve} onChange={(event) => updateActionRule(action, { ingredientReserve: Math.max(0, Number(event.target.value) || 0) })} /></label>{action.effectKind === 'heal' && rule.ingredient === 'auto' && <label>HP для авто<input type="number" min="1" max="100" value={rule.ingredientHealthThreshold} onChange={(event) => updateActionRule(action, { ingredientHealthThreshold: Math.max(1, Math.min(100, Number(event.target.value) || 1)) })} /><span>%</span></label>}</>}
+                  {(action.ingredientCost || action.ingredientAltCast) && <><label>{action.ingredientAltCast ? 'Інгредієнти без могили' : 'Інгредієнти'}<select value={rule.ingredient} onChange={(event) => updateActionRule(action, { ingredient: event.target.value })}><option value="auto">Автоматично</option><option value="disabled">Не витрачати</option></select></label><label>Резерв<input type="number" min="0" value={rule.ingredientReserve} onChange={(event) => updateActionRule(action, { ingredientReserve: Math.max(0, Number(event.target.value) || 0) })} /></label>{action.effectKind === 'heal' && rule.ingredient === 'auto' && <label>HP для авто<input type="number" min="1" max="100" value={rule.ingredientHealthThreshold} onChange={(event) => updateActionRule(action, { ingredientHealthThreshold: Math.max(1, Math.min(100, Number(event.target.value) || 1)) })} /><span>%</span></label>}</>}
                 </div>
               </div>
               <div className="priority-move"><button aria-label={`Підняти ${action.name}`} disabled={index === 0} onClick={() => updateTactics({ actionPriority: movePriorityItem(skillPriorities, actionId, -1) })}>↑</button><button aria-label={`Опустити ${action.name}`} disabled={index === skillPriorities.length - 1} onClick={() => updateTactics({ actionPriority: movePriorityItem(skillPriorities, actionId, 1) })}>↓</button></div>
@@ -668,15 +675,6 @@ function gridFromRun(run) {
   }, createGrid(formation));
 }
 
-function deploymentMemberName(member, members) {
-  const unit = getEmpireUnit(member.unitId);
-  const matchingMembers = members.filter((candidate) => candidate.unitId === member.unitId);
-  if (matchingMembers.length < 2) return unit.name;
-  const memberIndex = matchingMembers.findIndex((candidate) => candidate.instanceId === member.instanceId);
-  const ordinal = ['I', 'II', 'III', 'IV', 'V', 'VI'][memberIndex] ?? String(memberIndex + 1);
-  return `${unit.name} ${ordinal}`;
-}
-
 function deploymentPositionLabel(position) {
   if (!position) return 'Резерв';
   return `${position.row === 0 ? 'Фронт' : 'Тил'} ${position.column + 1}`;
@@ -722,6 +720,7 @@ function App() {
   const [showLordDetails, setShowLordDetails] = useState(false);
   const [deploymentNotice, setDeploymentNotice] = useState('');
   const paths = createPaths(run.difficulty, run.seed);
+  const routeScouts = classic && hubView === 'paths' ? getRouteScouts(run) : null;
   const lord = getRunLord(run);
   const selectedUnitDetailsMember = run.army.find((member) => member.instanceId === selectedUnitDetailsMemberId) ?? null;
   const recruitableUnits = getRecruitableUnits(run);
@@ -795,7 +794,7 @@ function App() {
     document.documentElement.lang = locale;
   }, [locale]);
 
-  useEffect(() => !classic ? undefined : observeLocalizedContent(document.getElementById('root'), locale), [locale, screen]);
+  useEffect(() => !classic || hubView === 'domain' ? undefined : observeLocalizedContent(document.getElementById('root'), locale), [locale, screen, hubView]);
 
   useEffect(() => {
     const nextGrid = gridFromRun(run);
@@ -912,12 +911,22 @@ function App() {
   };
 
   const storageStatus = <>
-    {saveIssue && <aside className="campaign-save-status campaign-save-error" role="alert"><b>{locale === 'uk' ? 'Збереження потребує уваги' : 'Saving needs attention'}</b><p>{locale === 'uk' ? saveIssue : `Your campaign has not been saved. Existing save data is preserved. Resolve the storage error and retry, or start a new campaign with a backup. ${saveIssue.match(/QuotaExceededError|SecurityError/)?.[0] ?? ''}`}</p>{!campaignStore.blocked && <button onClick={() => { campaignStore.retry(); publishCampaign(); }}>{locale === 'uk' ? 'Повторити збереження' : 'Retry saving'}</button>}<button onClick={() => setScreen('faction')}>{locale === 'uk' ? 'Новий похід із резервною копією' : 'New campaign with backup'}</button></aside>}
+    {saveIssue && <aside className="campaign-save-status campaign-save-error" role="alert">
+      <b>{locale === 'uk' ? 'Збереження потребує уваги' : 'Saving needs attention'}</b>
+      {campaignStore.outdated ? <>
+        <p>{locale === 'uk' ? saveIssue : 'This campaign has changed in another tab. Reload to continue from the latest save.'}</p>
+        <button onClick={() => window.location.reload()}>{locale === 'uk' ? 'Оновити сторінку' : 'Reload page'}</button>
+      </> : <>
+        <p>{locale === 'uk' ? saveIssue : `Your campaign has not been saved. Existing save data is preserved. Resolve the storage error and retry, or start a new campaign with a backup. ${saveIssue.match(/QuotaExceededError|SecurityError/)?.[0] ?? ''}`}</p>
+        {!campaignStore.blocked && <button onClick={() => { campaignStore.retry(); publishCampaign(); }}>{locale === 'uk' ? 'Повторити збереження' : 'Retry saving'}</button>}
+        <button onClick={() => setScreen('faction')}>{locale === 'uk' ? 'Новий похід із резервною копією' : 'New campaign with backup'}</button>
+      </>}
+    </aside>}
     {!saveIssue && saveNotice && <aside className="campaign-save-status" role="status">{locale === 'uk' ? saveNotice : 'Campaign save restored. Previous save data is preserved; each battle result is applied once.'}</aside>}
   </>;
 
 
-  if (!classic) {
+  if (!classic || (screen === 'game' && hubView === 'domain')) {
     const hasRun = Boolean(campaignStore.campaign.started || campaignStore.campaign.battleNumber || run.army.length || run.lordId !== 'empire_lord_henrik' || run.nextUnitNumber > 1);
     const inspect = (member, unit) => member ? setSelectedUnitDetailsMemberId(member.instanceId) : setSelectedRecruitUnitId(unit.id);
     const dialog = showLordDetails
@@ -925,10 +934,10 @@ function App() {
         ? <Profile uk={locale === 'uk'} lord={getEmpireLord(selectedLordId)} onClose={() => setShowLordDetails(false)} onChoose={startNewRun} />
         : <Profile uk={locale === 'uk'} lord={lord} run={run} onClose={() => setShowLordDetails(false)} spend={run.phase === 'hub' && !battlePlayback ? attribute => setRun(current => spendLordAttributePoint(current, attribute)) : undefined} />
       : selectedUnitDetailsMember
-        ? <Codex initialUnit={getEmpireUnit(selectedUnitDetailsMember.unitId)} uk={locale === 'uk'} lord={lord} member={selectedUnitDetailsMember} onClose={() => setSelectedUnitDetailsMemberId(null)} />
+        ? <Codex initialUnit={soldierDefinition(selectedUnitDetailsMember, run.army)} uk={locale === 'uk'} lord={lord} member={selectedUnitDetailsMember} onClose={() => setSelectedUnitDetailsMemberId(null)} />
         : selectedRecruitUnitId
           ? <Codex initialUnit={getEmpireUnit(selectedRecruitUnitId)} uk={locale === 'uk'} lord={lord} onClose={() => setSelectedRecruitUnitId('')} />
-          : selectedTacticsMember && <Orders uk={locale === 'uk'} member={selectedTacticsMember} unit={getEmpireUnit(selectedTacticsMember.unitId)} onClose={() => setSelectedTacticsMemberId(null)} onChange={(tactics) => setRun(current => updateArmyMember(current, selectedTacticsMember.instanceId, { tactics }))} />;
+          : selectedTacticsMember && <Orders uk={locale === 'uk'} member={selectedTacticsMember} unit={soldierDefinition(selectedTacticsMember, run.army)} onClose={() => setSelectedTacticsMemberId(null)} onChange={(tactics) => setRun(current => updateArmyMember(current, selectedTacticsMember.instanceId, { tactics }))} />;
     return <Realm
       screen={screen} navigate={setScreen} view={hubView} setView={setHubView} run={run} setRun={setRun} hasRun={hasRun}
       locale={locale} language={<LanguageSwitcher locale={locale} onChange={setLocale}/>} lord={lord}
@@ -943,8 +952,8 @@ function App() {
       canBattle={hasDeployedArmy && !saveIssue} startBattle={startBattle}
       playback={battlePlayback} lastBattle={lastBattle} replay={replayLastBattle}
       endPlayback={() => { setHubView('results'); setBattlePlayback(null); }}
-      proceed={() => {
-        if (campaignStore.acknowledgeResult()) { setLastBattle(null); setHubView('hub'); }
+      proceed={target => {
+        if (campaignStore.acknowledgeResult()) { setLastBattle(null); setHubView(target === 'domain' ? 'domain' : 'hub'); }
         publishCampaign();
       }}
       reset={() => {
@@ -1061,7 +1070,8 @@ function App() {
           <span><small>{t('campaign.lives')}</small><b>{run.lives}</b><i title={locale === 'uk' ? 'Поразка забирає 1 життя. При виснаженні лазарет повертає одного бійця з 50% HP; без нових ресурсів.' : 'A defeat costs one life. If the whole company falls, the infirmary restores one existing soldier to 50% HP, with no extra resources.'}>ⓘ</i></span>
           <span><small>{t('campaign.gold')}</small><b>{run.gold}</b></span>
           {(lord.primaryFaction === 'necropolis' || lord.secondaryFactions?.includes('necropolis')) && <span><small>{t('campaign.ingredients')}</small><b>{run.necromancyIngredients}</b></span>}
-          <span><small>{t('campaign.mines')}</small><b>{run.mines} <i>+{run.mines}/{t('campaign.perVictory')}</i></b></span>
+          {run.mines > 0 && <span><small>{t('campaign.mines')}</small><b>{run.mines} <i>+{run.mines}/{t('campaign.perVictory')}</i></b></span>}
+          {run.phase === 'hub' && hubView === 'hub' && <button className="reset-button" onClick={() => setHubView('domain')}>{locale === 'uk' ? 'Володіння' : 'Domain'} · {run.domain.wood} {locale === 'uk' ? 'деревини' : 'wood'}</button>}
           <span><small>{t('campaign.leadership')}</small><b>{deployedLeadershipUsed}/{leadershipLimit}</b></span>
           <span><small>{t('campaign.difficulty')}</small><b>{run.difficulty}</b></span>
         </div>
@@ -1081,7 +1091,7 @@ function App() {
                 const ingredientEvolution = usesNecromancyIngredients(unit);
                 const canHarvestBody = lord.primaryFaction === 'necropolis' || lord.secondaryFactions?.includes('necropolis');
                 const bodyIngredientReward = 3 ** unit.tier;
-                const canEvolve = evolutionRequirements && member.exp >= evolutionRequirements.experience && (ingredientEvolution ? run.necromancyIngredients >= evolutionRequirements.gold : run.gold >= evolutionRequirements.gold);
+                const canEvolve = member.hp !== 0 && evolutionRequirements && member.exp >= evolutionRequirements.experience && (ingredientEvolution ? run.necromancyIngredients >= evolutionRequirements.gold : run.gold >= evolutionRequirements.gold);
                 return <article className={`garrison-member ${member.hp === 0 ? 'fallen' : ''}`} key={member.instanceId}><UnitPortrait unitId={unit.id} /><div className="garrison-member-copy"><b>{unit.name}</b><span>HP {formatStat(member.hp ?? maxHp)}/{formatStat(maxHp)} · {experienceCap ? `EXP ${member.exp}/${experienceCap}` : 'Макс. тір'}</span></div><div className="garrison-member-controls"><button onClick={() => setSelectedUnitDetailsMemberId(member.instanceId)}>{recruitmentCopy.details}</button><button onClick={() => setSelectedTacticsMemberId(member.instanceId)}>Тактика</button>{member.hp === 0 && <button onClick={() => setRun((current) => reviveUnit(current, member.instanceId, maxHp))}>Воскресити</button>}{member.hp === 0 && <button onClick={() => setRun((current) => discardDeadUnit(current, member.instanceId))}>{canHarvestBody ? `Поховати +${bodyIngredientReward}` : 'Видалити'}</button>}{member.hp && member.hp < maxHp && <button onClick={() => setRun((current) => healUnit(current, member.instanceId, maxHp))}>Лікувати</button>}{unit.combat.evolutions.map((targetId) => <button disabled={!canEvolve} key={targetId} onClick={() => setRun((current) => evolveUnit(current, member.instanceId, targetId))}>→ {getEmpireUnit(targetId).name} ({evolutionRequirements.experience} EXP · {evolutionRequirements.gold} {ingredientEvolution ? 'інг.' : 'золота'})</button>)}</div></article>;
               })}
             </div>
@@ -1127,7 +1137,7 @@ function App() {
                   {battleReadyMembers.map((member) => {
                     const unit = getEmpireUnit(member.unitId);
                     const isDeployed = Boolean(member.position);
-                    const memberName = deploymentMemberName(member, battleReadyMembers);
+                    const memberName = deploymentMemberName(member, run.army);
                     return <article className={`deployment-member ${isDeployed ? 'deployed' : 'reserve'} ${selectedMemberId === member.instanceId ? 'selected' : ''}`} key={member.instanceId}>
                       <button className="deployment-member-select" onClick={() => { setSelectedMemberId(member.instanceId); setDeploymentNotice(''); }} aria-pressed={selectedMemberId === member.instanceId}><UnitPortrait unitId={unit.id} /><span><b>{memberName}</b><small>{deploymentPositionLabel(member.position)} · {unit.combat.leadershipCost} лідерства</small></span><i>{isDeployed ? '●' : '○'}</i></button>
                       <div className="deployment-member-actions"><button className="deployment-details" onClick={() => setSelectedUnitDetailsMemberId(member.instanceId)}>Деталі</button>{isDeployed && <button className="deployment-remove" onClick={() => removeFromBattlefield(member.instanceId)}>В резерв</button>}</div>
@@ -1143,7 +1153,7 @@ function App() {
                     const placement = placedAt(row, column);
                     const isSelected = placement?.unit.id === selectedMemberId;
                     const placementMember = placement ? battleReadyMembers.find((member) => member.instanceId === placement.unit.id) : null;
-                    const placementName = placementMember ? deploymentMemberName(placementMember, battleReadyMembers) : placement?.unit.name;
+                    const placementName = placementMember ? deploymentMemberName(placementMember, run.army) : placement?.unit.name;
                     return <button className={`cell ${row === 0 ? 'frontline-cell' : ''} ${placement ? 'occupied' : ''} ${isSelected ? 'selected' : ''}`} key={`${row}-${column}`} aria-label={`${row === 0 ? 'Фронтлайн. ' : ''}${placementName ?? 'Порожня клітинка'}`} onClick={() => selectCell(row, column)}>
                       {placement ? <><UnitPortrait unitId={placement.unit.unitId ?? placement.unit.id} /><span className="deployment-cell-copy"><b>{placementName}</b><small>{deploymentPositionLabel(placement.position)}</small></span></> : <span>{row === 0 ? 'ФРОНТ' : '+'}</span>}
                     </button>;
@@ -1153,7 +1163,7 @@ function App() {
               </section>
               <aside className="deployment-inspector" aria-label="Обраний боєць">
                 {selectedDeploymentUnit && selectedDeploymentInstance ? <>
-                  <header><p className="eyebrow">Обраний боєць</p><h4>{deploymentMemberName(selectedDeploymentMember, battleReadyMembers)}</h4><span>{deploymentPositionLabel(selectedDeploymentMember.position)}</span></header>
+                  <header><p className="eyebrow">Обраний боєць</p><h4>{deploymentMemberName(selectedDeploymentMember, run.army)}</h4><span>{deploymentPositionLabel(selectedDeploymentMember.position)}</span></header>
                   <UnitPortrait unitId={selectedDeploymentUnit.id} className="deployment-inspector-portrait" />
                   <div className="deployment-inspector-stats"><span><small>HP</small><b>{formatStat(selectedDeploymentMember.hp ?? selectedDeploymentInstance.maxHp)}/{formatStat(selectedDeploymentInstance.maxHp)}</b></span><span><small>Лідерство</small><b>{selectedDeploymentUnit.combat.leadershipCost}</b></span><span><small>Роль</small><b>{roleNames[selectedDeploymentUnit.role] ?? selectedDeploymentUnit.role}</b></span><span><small>Місце</small><b>{selectedDeploymentMember.position ? `${selectedDeploymentMember.position.row + 1}:${selectedDeploymentMember.position.column + 1}` : '—'}</b></span></div>
                   <p>{selectedDeploymentMember.position ? 'Оберіть іншу клітинку, щоб перемістити воїна, або поверніть його до резерву.' : 'Оберіть вільну клітинку на полі, щоб додати воїна до загону.'}</p>
@@ -1173,14 +1183,14 @@ function App() {
               <button className="reset-button" onClick={() => setHubView('opponents')}>{opponentCopy.back}</button>
             </header>
             <section className="opponent-army-summary" aria-label={opponentCopy.company}>
-              <div><small>{opponentCopy.company}</small><b>{deployedMembers.length} {deployedMembers.length === 1 ? opponentCopy.fighter : opponentCopy.fighters}</b><span>{deployedMembers.map((member) => deploymentMemberName(member, battleReadyMembers)).join(' · ')}</span></div>
+              <div><small>{opponentCopy.company}</small><b>{deployedMembers.length} {deployedMembers.length === 1 ? opponentCopy.fighter : opponentCopy.fighters}</b><span>{deployedMembers.map((member) => deploymentMemberName(member, run.army)).join(' · ')}</span></div>
               <div><small>{opponentCopy.leadership}</small><b>{deployedLeadershipUsed}/{leadershipLimit}</b><span>{opponentCopy.deployedHint}</span></div>
               <div><small>{opponentCopy.difficulty}</small><b>{run.difficulty}</b><span>{opponentCopy.rewardHint}</span></div>
             </section>
             <div className="opponent-choice-grid">
             {paths.map((path) => {
               const enemyArmy = generateEnemyArmy({ pathId: path.id, difficulty: run.difficulty, seed: formationSeed(run, path) });
-              return <button className="enemy-choice opponent-choice-card" key={path.id} disabled={!hasDeployedArmy} title={!hasDeployedArmy ? 'Виставте хоча б одного живого юніта в межах лідерства' : undefined} onClick={() => startBattle(path)}><span className="opponent-choice-threat">{opponentCopy.threat} {path.threat}</span><b>{path.name}</b><strong>{enemyArmy.label}</strong><small>{opponentCopy.commander}: {enemyArmy.lord.name} · {opponentCopy.level} {enemyArmy.lord.level}</small><small>{opponentCopy.power} {enemyArmy.lord.battlePower} · {opponentCopy.health} {enemyArmy.lord.vitality} · {opponentCopy.leadership.toLowerCase()} {enemyArmy.leadershipUsed}/{enemyArmy.leadershipBudget}</small><small className="opponent-choice-units">{enemyArmy.units.map((unit) => unit.name).join(', ')}</small><em><span>{opponentCopy.reward} {formatPathReward(path.reward)}</span><b>{opponentCopy.start}</b></em></button>;
+              return <button className="enemy-choice opponent-choice-card" key={path.id} disabled={!hasDeployedArmy} title={!hasDeployedArmy ? 'Виставте хоча б одного живого юніта в межах лідерства' : undefined} onClick={() => startBattle(path)}><span className="opponent-choice-threat">{opponentCopy.threat} {path.threat}</span><b>{path.name}</b><strong>{enemyArmy.label}</strong><small>{opponentCopy.commander}: {enemyArmy.lord.name} · {opponentCopy.level} {enemyArmy.lord.level}</small><small>{opponentCopy.power} {enemyArmy.lord.battlePower} · {opponentCopy.health} {enemyArmy.lord.vitality} · {opponentCopy.leadership.toLowerCase()} {enemyArmy.leadershipUsed}/{enemyArmy.leadershipBudget}</small><small className="opponent-choice-units">{enemyArmy.units.map((unit) => unit.name).join(', ')}</small><em><span>{opponentCopy.reward} {formatPathReward(path.reward, locale, routeScouts?.[path.id])}</span><b>{opponentCopy.start}</b></em></button>;
             })}
           </div>
           </section>}
@@ -1211,7 +1221,8 @@ function App() {
           <h3>{lastBattle.outcome === 'victory' ? 'Перемога' : lastBattle.outcome === 'draw' ? `Нічия — ліміт часу · ${BATTLE_TIME_LIMIT_SECONDS} с` : 'Поразка'}{lastBattle.outcome !== 'draw' && ` · ${lastBattle.rounds} раундів`}</h3>
           {run.exhaustionRecovery && <p className="campaign-recovery" role="status">{locale === 'uk' ? <>Польовий лазарет повернув {getEmpireUnit(run.army.find((member) => member.instanceId === run.exhaustionRecovery.instanceId)?.unitId)?.name ?? 'бійця'} з {run.exhaustionRecovery.hp} HP. Поразка коштувала 1 життя; золото й інгредієнти не нараховано. Далі: розмістіть бійця на полі або вилікуйте його в гарнізоні.</> : <>The field infirmary restored one existing soldier to {run.exhaustionRecovery.hp} HP. Defeat cost one life; no gold or ingredients were awarded. Next: deploy the soldier or heal them in the garrison.</>}</p>}
           <p className="battle-resources">Віра: {lastBattle.faith}/100 · Сила кристала: {Math.round(lastBattle.crystal.mana)}/{lastBattle.crystal.manaMax}</p>
-          {lastBattle.victory && <p>Нагорода: {formatPathReward(lastBattle.path.reward)}.</p>}
+          {lastBattle.victory && <p>Нагорода: {lastBattle.tileRewards?.length ? lastBattle.tileRewards.map(type => (isRareTile(type) ? '◇ ' : '') + tileName(type, locale === 'uk')).join(', ') : formatPathReward(lastBattle.path.reward, locale)}.</p>}
+          {lastBattle.victory && lastBattle.domainIncome && <p>{locale === 'uk' ? 'Дохід володінь' : 'Domain income'} · +{lastBattle.domainIncome.gold} {locale === 'uk' ? 'золота' : 'gold'} · +{lastBattle.domainIncome.wood} {locale === 'uk' ? 'деревини' : 'wood'} · +{lastBattle.domainIncome.xp} XP{lastBattle.domainIncome.ingredients > 0 && ` · +${lastBattle.domainIncome.ingredients} ${locale === 'uk' ? 'інгр.' : 'ingr.'}`}</p>}
           {lastBattle.outcome === 'draw' && <p>Жодна армія не була знищена: похід продовжується без нагороди за шлях і без втрати життя.</p>}
           {lastBattle.battleExperienceReward > 0 && <p>Досвід за переможених: +{formatStat(lastBattle.battleExperienceReward)} лорду · +{formatStat(companyExperience(lastBattle,run.army))} EXP загону.</p>}
           {lastBattle.victory && run.lastUnlockedUnitId && <p>Відкрито для набору: <b>{getEmpireUnit(run.lastUnlockedUnitId)?.name}</b>.</p>}

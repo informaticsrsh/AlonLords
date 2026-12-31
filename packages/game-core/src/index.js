@@ -1,11 +1,15 @@
-import { advanceBattleCooldowns, applyActionEffect, applyBattleAuras, beginTurn, evaluateFormula, regenerateCrystal, selectAutomaticAction, spendActionResources, spendCrystalResources } from './actions.js';
+import { advanceBattleCooldowns, applyActionEffect, applyBattleAuras, beginTurn, evaluateFormula, regenerateCrystal, selectAutomaticAction, spendActionResources, spendCrystalResources, unitMaxHp } from './actions.js';
 import { getActionResolveMultiplier, getBattleLordStats, getLord, getLordSkillEffects, getUnitFinalizeModifiers } from './lords.js';
 import { createPresentation } from './presentation.js';
+import { addGraves } from './summons.js';
 
 export { empireUnits, getEmpireUnit, getUnit, necropolisUnits, units, unitsByFaction, validateCombatCatalog } from './catalog.js';
+export { applyFormationHealth, campHealth, formationHealthBonuses } from './actions.js';
+export { getRecoveryCost } from './run.js';
 export { BALANCE_REFERENCE_LORD, analyzeUnitValues, getEmpireLeadershipBands, getNecropolisBalanceCriteria, getRecruitmentCost, getUnitBalanceRecommendations, getUnitValueBreakdown, validateNecropolisBalance } from './balance.js';
 export { addLordExperience, createLordProgress, empireLords, experienceToNextLordLevel, getActionResolveMultiplier, getBattleLordStats, getEmpireLord, getLord, getLordSkillEffects, getLordStarterUnitIds, getUnitFinalizeModifiers, lords, lordsByFaction, necropolisLords, LORD_ATTRIBUTE_UPGRADES, LORD_SKILL_POINTS_PER_LEVEL, normalizeLordProgress } from './lords.js';
-export { choosePath, createDefaultTactics, tacticsForRank, createPaths, createRun, DEFAULT_ENEMY_FACTION_IDS, discardDeadUnit, evolveUnit, finishBattle, generateEnemyArmy, getEnemyPoolUnits, getEvolutionRequirements, getRecruitableUnits, getRunLord, getTacticsFormation, getUnitExperienceCap, getUnitExperienceMultiplier, getUnitUnlockProgress, HARD_BATTLE_VICTORIES_PER_UNIT_UNLOCK, healUnit, recruitUnit, reviveUnit, spendLordAttributePoint, updateArmyMember } from './run.js';
+export * from './domain.js';
+export { choosePath, createDefaultTactics, tacticsForRank, createPaths, createRun, DEFAULT_ENEMY_FACTION_IDS, discardDeadUnit, evolveUnit, finishBattle, generateEnemyArmy, getBattleRewards, getRouteScouts, getEnemyPoolUnits, getEvolutionRequirements, getRecruitableUnits, getRunLord, getTacticsFormation, getUnitExperienceCap, getUnitExperienceMultiplier, getUnitUnlockProgress, HARD_BATTLE_VICTORIES_PER_UNIT_UNLOCK, healUnit, PATH_TILE_COUNTS, recruitUnit, reviveUnit, spendLordAttributePoint, updateArmyMember } from './run.js';
 export { advanceBattleCooldowns, applyActionEffect, applyBattleAuras, beginTurn, calculateDamage, evaluateFormula, expandAreaTargets, findGuardian, getAccessibleTargets, getActionUsesPerBattle, HEAL_USES_PER_BATTLE_BY_TIER, isActionUsable, regenerateCrystal, resolveAction, selectAutomaticAction, selectTargets, spendActionResources, spendCrystalResources } from './actions.js';
 export { analyzeBattle, formatBattleReport, simulateBattleLab, simulateBattleLabSeries, validateBattleScenario } from './battle-lab.js';
 
@@ -15,10 +19,12 @@ export function createUnitInstance(definition, lord) {
   }
 
   const modifiers = getUnitFinalizeModifiers(lord, definition);
-  const maxHp = evaluateFormula(definition.combat.hpFormula, lord) * modifiers.hpFormulaMultiplier;
+  const maxHp = unitMaxHp(definition, lord, modifiers);
   return {
     id: definition.id,
     unitId: definition.id,
+    line: definition.line,
+    gridFootprint: definition.gridFootprint,
     name: definition.name,
     maxHp,
     hp: maxHp,
@@ -56,44 +62,7 @@ export function createRng(seed) {
   };
 }
 
-export function createGrid({ rows, columns }) {
-  return { rows, columns, placements: [] };
-}
-
-export function canPlaceUnit(grid, unit, position) {
-  const footprint = unit.gridFootprint ?? { rows: 1, columns: 1 };
-  const fitsInGrid = position.row >= 0
-    && position.column >= 0
-    && position.row + footprint.rows <= grid.rows
-    && position.column + footprint.columns <= grid.columns;
-
-  if (!fitsInGrid) return false;
-
-  return !grid.placements.some((placement) => {
-    const placedFootprint = placement.unit.gridFootprint ?? { rows: 1, columns: 1 };
-    const overlapsByRows = position.row < placement.position.row + placedFootprint.rows
-      && position.row + footprint.rows > placement.position.row;
-    const overlapsByColumns = position.column < placement.position.column + placedFootprint.columns
-      && position.column + footprint.columns > placement.position.column;
-    return overlapsByRows && overlapsByColumns;
-  });
-}
-
-export function placeUnit(grid, unit, position) {
-  if (!canPlaceUnit(grid, unit, position)) return grid;
-  return {
-    ...grid,
-    placements: [...grid.placements, { unit, position }]
-  };
-}
-
-export function moveUnit(grid, unit, position) {
-  const withoutUnit = {
-    ...grid,
-    placements: grid.placements.filter((placement) => placement.unit.id !== unit.id)
-  };
-  return canPlaceUnit(withoutUnit, unit, position) ? placeUnit(withoutUnit, unit, position) : grid;
-}
+export { canPlaceUnit, createGrid, moveUnit, placeUnit } from './grid.js';
 
 function cloneUnit(unit) {
   return {
@@ -158,14 +127,21 @@ function firstLiving(units) {
   return units.find((unit) => unit.hp > 0);
 }
 
-function findFreeBattlePosition(units) {
-  const occupied = new Set(units.filter((unit) => unit.hp > 0 && unit.position).map((unit) => `${unit.position.row}:${unit.position.column}`));
-  for (let row = 0; row < 3; row += 1) {
-    for (let column = 0; column < 5; column += 1) {
-      if (!occupied.has(`${row}:${column}`)) return { row, column };
+function checkBattleEnd(state, actingSide) {
+  const hasArmy = units => units.some(unit => unit.hp > 0 && !unit.sourceInstanceId);
+  const alliesAlive = hasArmy(state.allies);
+  const enemiesAlive = hasArmy(state.enemies);
+  if (alliesAlive && enemiesAlive) return;
+  state.winner = alliesAlive ? 'ally' : enemiesAlive ? 'enemy' : actingSide ?? 'draw';
+  // Vanishing summons have no death, faith, grave, or kill reward.
+  for (const army of [state.allies, state.enemies]) {
+    if (hasArmy(army)) continue;
+    for (const unit of army) {
+      if (unit.hp <= 0 || !unit.sourceInstanceId) continue;
+      unit.hp = 0;
+      unit.despawned = true;
     }
   }
-  return null;
 }
 
 function createSummon(action, actor, lord, position, ordinal) {
@@ -175,6 +151,8 @@ function createSummon(action, actor, lord, position, ordinal) {
     id: `summon:${actor.id}:${ordinal}`,
     unitId: `summon:${actor.unitId ?? actor.id}`,
     sourceInstanceId: actor.id,
+    formationRows: actor.formationRows,
+    formationColumns: actor.formationColumns,
     name: 'Покликаний скелет',
     faction: actor.faction,
     raceType: 'undead',
@@ -242,7 +220,7 @@ function aliveUnitKeys(state) {
 function recordUnitDeath(state, fallen, fallenSide) {
   if (fallen.sourceInstanceId) removeSummonFromRegistry(state.summonsBySource, fallen.id);
   const corpseMarker = fallen.position
-    ? { id: `corpse:${fallen.id}:${state.round}`, side: fallenSide, position: { ...fallen.position } }
+    ? { id: `corpse:${fallen.id}:${state.round}`, fallenId: fallen.id, side: fallenSide, position: { ...fallen.position } }
     : null;
   if (corpseMarker) state.corpseMarkers.push(corpseMarker);
   state.events.push({ type: 'death', round: state.round, unitId: fallen.id, corpseMarker });
@@ -263,15 +241,20 @@ function recordNewDeaths(state, aliveBefore) {
   }
 }
 
-/**
- * Мінімальний детермінований автобій для вертикального зрізу.
- * Кожен живий юніт атакує першого живого суперника за порядком у складі.
- */
-export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_henrik'), seed = 1, maxRounds = DEFAULT_BATTLE_MAX_ROUNDS, allyFormationColumns, enemyFormationColumns, allyCrystal, enemyCrystal, necromancyIngredients = 0, capturePresentation = false }) {
+/** Deterministic battle. Formation bounds also constrain graves and summons. */
+export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_henrik'), seed = 1, maxRounds = DEFAULT_BATTLE_MAX_ROUNDS, allyFormationColumns, enemyFormationColumns, allyFormationRows, enemyFormationRows, allyCrystal, enemyCrystal, necromancyIngredients = 0, capturePresentation = false }) {
   const rng = createRng(seed);
   const battleLord = getBattleLordStats(lord);
-  const initialAllies = allies.map((unit) => ({ ...advanceBattleCooldowns(cloneUnit(unit)), lord: unit.lord ?? battleLord, formationColumns: unit.formationColumns ?? allyFormationColumns }));
-  const initialEnemies = enemies.map((unit) => ({ ...advanceBattleCooldowns(cloneUnit(unit)), formationColumns: unit.formationColumns ?? enemyFormationColumns }));
+  const initialAllies = allies.map(unit => ({
+    ...advanceBattleCooldowns(cloneUnit(unit)), lord: unit.lord ?? battleLord,
+    formationColumns: unit.formationColumns ?? allyFormationColumns,
+    formationRows: unit.formationRows ?? allyFormationRows
+  }));
+  const initialEnemies = enemies.map(unit => ({
+    ...advanceBattleCooldowns(cloneUnit(unit)),
+    formationColumns: unit.formationColumns ?? enemyFormationColumns,
+    formationRows: unit.formationRows ?? enemyFormationRows
+  }));
   const alliedAuras = applyBattleAuras(initialAllies, initialEnemies);
   const enemyAuras = applyBattleAuras(alliedAuras.enemies, alliedAuras.units);
   const state = {
@@ -295,18 +278,20 @@ export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_he
     enemyCrystal: {
       mana: enemyCrystal?.mana ?? enemyCrystal?.manaMax ?? 0,
       manaMax: enemyCrystal?.manaMax ?? 0,
-      manaRegen: enemyCrystal?.manaRegen ?? 0
+      manaRegen: enemyCrystal?.manaRegen ?? 0,
+      necromancyIngredients: enemyCrystal?.necromancyIngredients ?? 0
     }
   };
   synchronizeBattleSpirit(state);
 
   for (const [side, units] of [['ally', state.allies], ['enemy', state.enemies]]) {
-    for (const unit of units.filter((candidate) => candidate.passives?.some((passive) => passive.id === 'battlefield_grave'))) {
-      const position = findFreeBattlePosition(units);
-      if (position) state.corpseMarkers.push({ id: `grave:${unit.id}`, side, position });
+    for (const unit of units) {
+      const grave = unit.passives?.find(passive => passive.id === 'battlefield_grave');
+      if (grave) addGraves(state, side, units, unit, grave.graveCount ?? 1);
     }
   }
 
+  checkBattleEnd(state);
   const presentation = capturePresentation ? createPresentation(state) : null;
   while (!state.winner && state.round < maxRounds) {
     state.round += 1;
@@ -327,18 +312,20 @@ export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_he
           recordNewDeaths(state, aliveBeforeTurn);
           continue;
         }
+        const replenish = attacker.passives?.find(passive => passive.id === 'grave_replenish');
+        if (replenish) {
+          attacker.graveTurns = (attacker.graveTurns ?? 0) + 1;
+          if (attacker.graveTurns % replenish.cooldown === 0) addGraves(state, side, attackers, attacker, 1);
+        }
         if (attacker.effects.some((effect) => effect.kind === 'control')) {
           state.events.push({ type: 'control_skip', round: state.round, unitId: attacker.id, effectsAfter: attacker.effects.map((effect) => ({ ...effect })) });
           continue;
         }
 
-        if (!firstLiving(defenders)) {
-          state.winner = side;
-          break;
-        }
-
         const crystalKey = side === 'ally' ? 'allyCrystal' : 'enemyCrystal';
-        const action = selectAutomaticAction(attacker, attackers, defenders, state[crystalKey]);
+        const action = selectAutomaticAction(attacker, attackers, defenders, state[crystalKey], {
+          side, corpseMarkers: state.corpseMarkers, summonsBySource: state.summonsBySource
+        });
         if (action) {
           const candidates = action.targetRule.side === 'ally' ? attackers : defenders;
           if (action.effectKind === 'lordResourceRestore') {
@@ -351,28 +338,28 @@ export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_he
             continue;
           }
           if (action.effectKind === 'summon') {
+            const { placements, altCost } = action.summonPlan;
             const currentSummons = state.summonsBySource.get(attacker.id) ?? new Set();
-            const maxActiveSummons = action.maxActiveSummons ?? 1;
-            const ownCorpse = candidates.find((unit) => unit.hp <= 0 && !unit.corpseConsumed) ?? null;
-            const markerIndex = state.corpseMarkers.findIndex((marker) => marker.side === side);
-            const usesAltCast = !ownCorpse && markerIndex < 0;
-            const altCost = usesAltCast ? (action.ingredientAltCast?.cost ?? Infinity) : 0;
-            const position = findFreeBattlePosition(attackers);
-            if (currentSummons.size < maxActiveSummons && position && (state[crystalKey].necromancyIngredients ?? 0) >= altCost) {
-              const summon = createSummon(action, attacker, attacker.lord ?? {}, position, currentSummons.size + 1);
-              // A summon enters the next time slice; it cannot receive an
-              // immediate free action on the turn that created it.
+            // Count all previous casts, including fallen summons. The active
+            // count may shrink and must never be used as a replay identifier.
+            let ordinal = attackers.filter(unit => unit.sourceInstanceId === attacker.id).length;
+            for (const { unit, marker, position } of placements) {
+              const summon = createSummon(action, attacker, attacker.lord ?? {}, position, ++ordinal);
               summon.nextActionAt = roundEnd;
               attackers.push(summon);
               currentSummons.add(summon.id);
-              state.summonsBySource.set(attacker.id, currentSummons);
-              if (ownCorpse) ownCorpse.corpseConsumed = true;
-              else if (markerIndex >= 0) state.corpseMarkers.splice(markerIndex, 1);
-              attackers[attackerIndex] = spendActionResources(attacker, action);
-              state[crystalKey] = spendCrystalResources(state[crystalKey], action);
-              if (usesAltCast) state[crystalKey].necromancyIngredients -= altCost;
-              state.events.push({ type: 'summon', round: state.round, attackerId: attacker.id, actionId: action.id, summonId: summon.id, sourceInstanceId: attacker.id, position: summon.position, side, summon: { ...summon }, usedIngredientAltCast: usesAltCast });
+              if (unit) unit.corpseConsumed = true;
+              if (marker) state.corpseMarkers = state.corpseMarkers.filter(item => item !== marker);
+              state.events.push({
+                type: 'summon', round: state.round, attackerId: attacker.id, actionId: action.id,
+                summonId: summon.id, sourceInstanceId: attacker.id, position, side,
+                summon: { ...summon }, usedIngredientAltCast: altCost > 0
+              });
             }
+            state.summonsBySource.set(attacker.id, currentSummons);
+            attackers[attackerIndex] = spendActionResources(attacker, action);
+            state[crystalKey] = spendCrystalResources(state[crystalKey], action);
+            state[crystalKey].necromancyIngredients -= altCost;
             continue;
           }
           const aliveBeforeAction = aliveUnitKeys(state);
@@ -385,6 +372,16 @@ export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_he
             state.events.push({ type: 'battleSpirit', round: state.round, attackerId: attacker.id, actionId: action.id, amount: resolution.amount, value: state.battleSpirit });
           }
           for (const change of resolution.changes) {
+            if (change.revived && change.hpAfter > 0) {
+              const revived = resolution.targets.find(unit => unit.id === change.targetId);
+              revived.nextActionAt = Math.max(state.time, revived.nextActionAt);
+              state.corpseMarkers = state.corpseMarkers.filter(marker => marker.fallenId !== revived.id || marker.side !== side);
+              if (revived.sourceInstanceId) {
+                const active = state.summonsBySource.get(revived.sourceInstanceId) ?? new Set();
+                active.add(revived.id);
+                state.summonsBySource.set(revived.sourceInstanceId, active);
+              }
+            }
             state.events.push({
               type: action.effectKind,
               round: state.round,
@@ -401,6 +398,7 @@ export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_he
               ...(presentation && change.redirectedDamage > 0 ? { guardianId: change.guardianId, redirectedDamage: change.redirectedDamage } : {}),
               isCritical: change.critical,
               isEvaded: change.evaded ?? false,
+              ...(change.immune && { isImmune: true }),
               actionId: action.id,
               damageType: action.type ?? 'physical',
               effect: change.effect ? { ...change.effect } : null,
@@ -418,7 +416,7 @@ export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_he
             }
           }
           recordNewDeaths(state, aliveBeforeAction);
-        } else if (Number.isFinite(attacker.attack)) {
+        } else if (!attacker.actions?.length && Number.isFinite(attacker.attack)) {
           // Catalog-backed units always fight through their documented actions.
           // A numeric `attack` is retained only for lightweight custom units
           // used by simulations and tests; otherwise this fallback produced
@@ -435,11 +433,8 @@ export function simulateBattle({ allies, enemies, lord = getLord('empire_lord_he
           recordNewDeaths(state, aliveBeforeAttack);
         }
 
-        if (!firstLiving(defenders)) {
-          state.winner = side;
-          break;
-        }
       } finally {
+        checkBattleEnd(state, side);
         presentation?.capture(attackers[attackerIndex].id);
       }
     }

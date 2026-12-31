@@ -5,6 +5,8 @@ import { art, landscape } from './art';
 import { Icon, Layer, LordFace, Sigil } from './Insignia';
 import { Court, Title } from './Court';
 import { Camp } from './Camp';
+import { Domain } from './domain/Domain';
+import { RecipeBook } from './domain/RecipeBook';
 import { Codex } from './Codex';
 import { Formation, Marches } from './Marches';
 import { Arena } from './Arena';
@@ -19,6 +21,8 @@ import './arena.css';
 import './dialogs.css';
 import './annex.css';
 import './profile.css';
+import './domain/domain.css';
+import './domain/frontier.css';
 
 function Atmosphere({ scene, background, reduced, scenery }) {
   useEffect(() => {
@@ -38,7 +42,7 @@ function Atmosphere({ scene, background, reduced, scenery }) {
     <div className={'atmosphere weather-' + background} ref={scenery} aria-hidden="true">
       <img key={background} className="horizon" src={art(background)} alt="" fetchPriority="high" />
       {scene === 'menu' && <div className="beacon" />}
-      {!reduced && scene !== 'paths' && (
+      {!reduced && scene !== 'paths' && scene !== 'domain' && (
         <div className="embers">
           {Array.from({ length: 32 }, (_, i) => (
             <i
@@ -121,7 +125,7 @@ function CampHeader({ t, uk, run, lord, leadership, limit, details, open }) {
     ...(lord.primaryFaction === 'necropolis' || lord.secondaryFactions?.includes('necropolis')
       ? [['flask', 'ingredients', run.necromancyIngredients]]
       : []),
-    ['mine', 'mines', run.mines],
+    ['wood', 'wood', run.domain.wood],
     ['crown', 'leadership', `${leadership}/${limit}`],
     ['flag', 'difficulty', run.difficulty]
   ];
@@ -142,8 +146,8 @@ function CampHeader({ t, uk, run, lord, leadership, limit, details, open }) {
           <span
             key={key}
             title={
-              key === 'mines'
-                ? `+${run.mines} / ${t('campaign.perVictory')}`
+              key === 'wood'
+                ? (uk ? 'Деревина для резиденції та розширення володінь' : 'Wood for keep upgrades and expansion')
                 : key === 'lives'
                   ? uk
                     ? 'Поразка коштує одного життя'
@@ -153,7 +157,7 @@ function CampHeader({ t, uk, run, lord, leadership, limit, details, open }) {
           >
             <Icon name={icon} />
             <span>
-              <small>{t('campaign.' + key)}</small>
+              <small>{key === 'wood' ? (uk ? 'Деревина' : 'Wood') : t('campaign.' + key)}</small>
               {value}
             </span>
           </span>
@@ -243,6 +247,16 @@ export function Realm(props) {
   const returnFocus = useRef(null);
   const [overlay, open] = useState('');
   const [bookmark, mark] = useState(null);
+  const [domainGuide, rememberGuide] = useState(null);
+  const [arrival, noteArrival] = useState(null);
+  const proceed = target => {
+    if (lastBattle?.tileRewards?.length) noteArrival({ cells: run.domain.cells, tiles: lastBattle.tileRewards });
+    props.proceed(target);
+  };
+  const leaveDomain = target => {
+    noteArrival(null);
+    setView(target);
+  };
   const [exhibition, exhibit] = useState(() =>
     screen === 'menu'
       ? showcaseBattle(Number(new window.URLSearchParams(window.location.search).get('showcase')))
@@ -289,6 +303,7 @@ export function Realm(props) {
     menu: 'crowns',
     faction: 'crowns',
     paths: 'marches',
+    domain: lord.primaryFaction === 'necropolis' ? 'domain/veil' : 'domain/vista',
     over: 'pass',
     results: landscape(lastBattle?.path.id),
     arena: landscape((exhibition?.playback ?? playback)?.report.path.id),
@@ -305,6 +320,7 @@ export function Realm(props) {
   const common = { ...props, uk, t, go, open, prefs, update, browse };
   const modal =
     dialog ||
+    (overlay?.recipes && <RecipeBook {...overlay} run={run} uk={uk} close={() => open('')} />) ||
     (overlay?.initialUnit && <Codex {...overlay} uk={uk} onClose={() => open('')} />) ||
     (overlay === 'options' && (
       <Options
@@ -355,8 +371,10 @@ export function Realm(props) {
           {scene === 'menu' && <Title {...common} watch={() => exhibit(showcaseBattle())} />}
           {scene === 'faction' && <Court {...common} details={details} startNewRun={startNewRun} />}
           {scene === 'hub' && <Camp {...common} />}
+          {scene === 'domain' && <Domain {...common} blocked={Boolean(modal)} domainGuide={domainGuide} rememberGuide={rememberGuide}
+            spoils={arrival?.cells === run.domain.cells ? arrival.tiles : undefined} setView={leaveDomain} />}
           {scene === 'opponents' && <Formation {...common} />}
-          {scene === 'paths' && <Marches {...common} />}
+          {scene === 'paths' && <Marches {...common} domainGuide={domainGuide} />}
           {scene === 'arena' && (
             <Arena
               key={exhibition?.number ?? 'campaign'}
@@ -370,6 +388,7 @@ export function Realm(props) {
           {scene === 'results' && (
             <Aftermath
               {...common}
+              proceed={proceed}
               replay={review}
               entry={bookmark?.report === lastBattle ? bookmark.index : null}
             />
